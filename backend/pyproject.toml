@@ -1,11 +1,8 @@
+
 [project]
-name = "backend"
+name = "workflow-saas-backend"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
-authors = [
-    { name = "Davidn00", email = "davidnunezparedes@gmail.com" }
-]
+description = "Backend API for WorkFlow SaaS"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
@@ -17,13 +14,6 @@ dependencies = [
     "sqlalchemy>=2.1.6",
 ]
 
-[project.scripts]
-backend = "backend:main"
-
-[build-system]
-requires = ["uv_build>=0.13.6,<0.14.0"]
-build-backend = "uv_build"
-
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
@@ -32,18 +22,15 @@ dev = [
     "ruff>=0.17.3",
 ]
 
+[tool.uv]
+package = false
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = [
-    "E",
-    "F",
-    "I",
-    "B",
-    "UP",
-]
+select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008"]
 
 [tool.ruff.format]
@@ -53,10 +40,10 @@ indent-style = "space"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-plugins = []
+mypy_path = "."
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+python_files = ["test_*.py"]
 addopts = "-ra"
-asyncio_mode = "auto"
