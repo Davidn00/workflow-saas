@@ -1,11 +1,10 @@
-
 """Application exceptions and centralized HTTP error handlers."""
 
 import logging
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -137,7 +136,18 @@ async def unexpected_error_handler(
 def register_exception_handlers(app: FastAPI) -> None:
     """Register centralized exception handlers."""
 
-    app.add_exception_handler(ApplicationError, application_error_handler)
-    app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_exception_handler(StarletteHTTPException, http_error_handler)
-    app.add_exception_handler(Exception, unexpected_error_handler)
+    @app.exception_handler(ApplicationError)
+    async def _app_error(request: Request, exc: ApplicationError) -> JSONResponse:
+        return await application_error_handler(request, exc)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return await validation_error_handler(request, exc)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return await http_error_handler(request, exc)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+        return await unexpected_error_handler(request, exc)

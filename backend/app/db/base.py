@@ -1,4 +1,3 @@
-
 """Central ORM metadata imports for Alembic."""
 
 from app.db.session import Base

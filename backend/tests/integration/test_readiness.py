@@ -1,4 +1,3 @@
-
 """Integration-style tests for the readiness endpoint."""
 
 from collections.abc import Generator
@@ -28,12 +27,8 @@ def test_readiness_returns_ready_when_dependencies_are_available() -> None:
 
     try:
         with (
-            patch(
-                "app.api.v1.endpoints.health.get_settings"
-            ) as settings_mock,
-            patch(
-                "app.api.v1.endpoints.health.Redis.from_url"
-            ) as redis_mock,
+            patch("app.api.v1.endpoints.health.get_settings") as settings_mock,
+            patch("app.api.v1.endpoints.health.Redis.from_url") as redis_mock,
         ):
             settings_mock.return_value.redis_url = "redis://localhost:6379/0"
 
@@ -59,12 +54,8 @@ def test_readiness_returns_503_when_redis_is_unavailable() -> None:
 
     try:
         with (
-            patch(
-                "app.api.v1.endpoints.health.get_settings"
-            ) as settings_mock,
-            patch(
-                "app.api.v1.endpoints.health.Redis.from_url"
-            ) as redis_mock,
+            patch("app.api.v1.endpoints.health.get_settings") as settings_mock,
+            patch("app.api.v1.endpoints.health.Redis.from_url") as redis_mock,
         ):
             settings_mock.return_value.redis_url = "redis://localhost:6379/0"
 

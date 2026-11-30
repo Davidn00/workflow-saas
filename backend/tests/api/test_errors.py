@@ -1,4 +1,3 @@
-
 """Tests for the standardized API error contract."""
 
 from fastapi import FastAPI
@@ -45,9 +44,7 @@ def test_validation_error_supports_spanish() -> None:
     assert response.status_code == 422
     assert response.headers["content-language"] == "es"
     assert response.json()["error"]["code"] == "validation_error"
-    assert response.json()["error"]["message"] == (
-        "La solicitud contiene datos no válidos."
-    )
+    assert response.json()["error"]["message"] == ("La solicitud contiene datos no válidos.")
 
 
 def test_validation_error_defaults_to_english() -> None:
@@ -59,6 +56,4 @@ def test_validation_error_defaults_to_english() -> None:
 
     assert response.status_code == 422
     assert response.headers["content-language"] == "en"
-    assert response.json()["error"]["message"] == (
-        "The request contains invalid data."
-    )
+    assert response.json()["error"]["message"] == ("The request contains invalid data.")

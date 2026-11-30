@@ -1,4 +1,3 @@
-
 """Health and readiness endpoints."""
 
 import logging

@@ -1,4 +1,3 @@
-
 """Tests for application health endpoints."""
 
 from fastapi.testclient import TestClient

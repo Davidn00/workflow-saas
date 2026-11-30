@@ -1,4 +1,3 @@
-
 """SQLAlchemy engine and session management."""
 
 from collections.abc import Generator

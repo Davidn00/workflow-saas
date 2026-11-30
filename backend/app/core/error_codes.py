@@ -1,4 +1,3 @@
-
 """Stable application error codes and localized messages."""
 
 from typing import Literal
@@ -58,9 +57,10 @@ def resolve_locale(accept_language: str | None) -> Locale:
         language_code = language_tag.split("-")[0]
 
         if language_code in {"en", "es"}:
+            locale: Locale = "es" if language_code == "es" else "en"
             candidate: tuple[int, Locale] = (
                 normalized.find(language),
-                language_code,  # type: ignore[arg-type]
+                locale,
             )
 
             if first_supported is None or candidate[0] < first_supported[0]:

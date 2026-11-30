@@ -1,4 +1,3 @@
-
 """Alembic migration environment."""
 
 from logging.config import fileConfig

@@ -1,4 +1,3 @@
-
 """Unit tests for error localization."""
 
 from app.core.error_codes import get_error_message, resolve_locale
@@ -21,9 +20,7 @@ def test_missing_locale_defaults_to_english() -> None:
 
 
 def test_error_message_is_localized() -> None:
-    assert get_error_message("validation_error", "en") == (
-        "The request contains invalid data."
-    )
+    assert get_error_message("validation_error", "en") == ("The request contains invalid data.")
 
     assert get_error_message("validation_error", "es") == (
         "La solicitud contiene datos no válidos."
