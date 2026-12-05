@@ -1,4 +1,3 @@
-
 """Central permission catalog and default role policies."""
 
 from collections.abc import Mapping
@@ -14,40 +13,33 @@ PERMISSIONS: dict[str, str] = {
     "organization:members:update": "Update member information.",
     "organization:members:suspend": "Suspend organization members.",
     "organization:roles:assign": "Assign allowed organization roles.",
-
     # CRM.
     "customer:read": "View customers.",
     "customer:create": "Create customers.",
     "customer:update": "Update customers.",
     "customer:delete": "Archive or delete customers.",
-
     # Contacts and commercial opportunities.
     "contact:read": "View contacts.",
     "contact:create": "Create contacts.",
     "contact:update": "Update contacts.",
     "contact:delete": "Delete contacts.",
-
     "deal:read": "View commercial opportunities.",
     "deal:create": "Create opportunities.",
     "deal:update": "Update opportunities.",
     "deal:delete": "Delete opportunities.",
-
     # Task management.
     "task:read": "View tasks.",
     "task:create": "Create tasks.",
     "task:update": "Update tasks.",
     "task:assign": "Assign tasks.",
     "task:delete": "Delete tasks.",
-
     # Workflow and approvals.
     "workflow:read": "View workflows.",
     "workflow:create": "Create workflows.",
     "workflow:update": "Update draft workflows.",
     "workflow:publish": "Publish workflow versions.",
-
     "approval:read": "View approval requests.",
     "approval:decide": "Make approval decisions.",
-
     # Audit.
     "audit:read": "View organization audit events.",
 }
@@ -55,11 +47,10 @@ PERMISSIONS: dict[str, str] = {
 # The role names and their permissions are deliberately centralized.
 ROLE_PERMISSIONS: Mapping[str, set[str]] = {
     "OWNER": set(PERMISSIONS),
-
-    "ADMIN": set(PERMISSIONS) - {
+    "ADMIN": set(PERMISSIONS)
+    - {
         "organization:delete",
     },
-
     "MANAGER": {
         "organization:read",
         "organization:members:read",
@@ -84,7 +75,6 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "approval:decide",
         "audit:read",
     },
-
     "MEMBER": {
         "organization:read",
         "customer:read",
@@ -102,7 +92,6 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "workflow:read",
         "approval:read",
     },
-
     "VIEWER": {
         "organization:read",
         "customer:read",

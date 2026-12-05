@@ -77,6 +77,19 @@ class Settings(BaseSettings):
             raise ValueError("Set a unique JWT_SECRET_KEY for staging and production.")
         return self
 
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Reject development-only secrets in staging and production."""
+
+        if self.environment in {"staging", "production"}:
+            if "development_only" in self.jwt_secret_key or "replace_with" in self.jwt_secret_key:
+                raise ValueError("A production-grade JWT secret must be configured.")
+
+            if self.debug:
+                raise ValueError("DEBUG must be disabled outside development.")
+
+        return self
+
     model_config = SettingsConfigDict(
         env_file="../.env",
         env_file_encoding="utf-8",

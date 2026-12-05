@@ -59,3 +59,15 @@ class InvitationAccept(BaseModel):
     """Accept an organization invitation."""
 
     token: str = Field(min_length=32, max_length=256)
+
+
+class MembershipStatusUpdate(BaseModel):
+    """Update the status of an organization membership."""
+
+    status: Literal["ACTIVE", "SUSPENDED"]
+
+
+class MembershipRoleUpdate(BaseModel):
+    """Change the role assigned to an organization member."""
+
+    role_id: uuid.UUID

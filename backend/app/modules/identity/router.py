@@ -23,6 +23,7 @@ from app.modules.identity.schemas import (
 from app.modules.identity.service import IdentityService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+users_router = APIRouter(prefix="/users", tags=["Users"])
 settings = get_settings()
 
 
@@ -86,11 +87,7 @@ def logout(
     IdentityService(db).logout(data.refresh_token)
 
 
-@router.get(
-    "/users/me",
-    response_model=UserResponse,
-    tags=["Users"],
-)
+@users_router.get("/me", response_model=UserResponse)
 def get_current_user_profile(
     user: CurrentUser,
 ) -> UserResponse:

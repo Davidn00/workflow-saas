@@ -200,3 +200,9 @@ class OrganizationInvitation(Base):
         default=utc_now,
         nullable=False,
     )
+
+    # Encrypted invitation token for the trusted notification worker.
+    encrypted_token: Mapped[str] = mapped_column(
+        String(1024),
+        nullable=False,
+    )

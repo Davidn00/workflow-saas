@@ -16,6 +16,7 @@ from sqlalchemy import (
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import expression
 
 from app.db.session import Base
 
@@ -64,6 +65,15 @@ class User(Base):
         Boolean,
         nullable=False,
         default=False,
+    )
+
+    # Platform-level administration flag. It is never set through public
+    # endpoints and grants no automatic access to organization data.
+    is_platform_admin: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=expression.false(),
     )
 
     # Account-level security lock.
@@ -189,6 +199,102 @@ class OneTimeToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+
+class RefreshTokenHistory(Base):
+    """History of consumed refresh tokens.
+
+    Used to detect replay attempts and revoke the entire session family.
+    """
+
+    __tablename__ = "refresh_token_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("auth_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    family_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=False,
+        index=True,
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+    )
+
+    used_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+
+class IdentityEmailOutbox(Base):
+    """Encrypted identity email events awaiting delivery."""
+
+    __tablename__ = "identity_email_outbox"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    recipient: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+
+    purpose: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+    )
+
+    # Encrypted token payload; never persist the plaintext token.
+    encrypted_token: Mapped[str] = mapped_column(
+        String(1024),
+        nullable=False,
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    processed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        nullable=False,
+        default=0,
     )
 
     created_at: Mapped[datetime] = mapped_column(

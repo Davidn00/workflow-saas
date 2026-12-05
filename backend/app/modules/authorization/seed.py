@@ -1,4 +1,3 @@
-
 """Idempotent initialization of built-in roles and permissions."""
 
 from sqlalchemy import select
@@ -22,9 +21,7 @@ def seed_authorization(db: Session) -> None:
         permission_records: dict[str, Permission] = {}
 
         for code, description in PERMISSIONS.items():
-            permission = db.scalar(
-                select(Permission).where(Permission.code == code)
-            )
+            permission = db.scalar(select(Permission).where(Permission.code == code))
 
             if permission is None:
                 permission = Permission(

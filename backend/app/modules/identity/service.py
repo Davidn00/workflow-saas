@@ -8,9 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import ApplicationError
+from app.modules.identity.email_tokens import encrypt_email_token
 from app.modules.identity.models import (
     AuthSession,
+    IdentityEmailOutbox,
     OneTimeToken,
+    RefreshTokenHistory,
     User,
 )
 from app.modules.identity.repository import IdentityRepository
@@ -52,7 +55,7 @@ class IdentityService:
             self.repository.create_user(user)
 
             # Generate an email verification token.
-            # Only its digest is persisted.
+            # Only its digest is persisted in one_time_tokens.
             raw_token = generate_opaque_token()
 
             verification = OneTimeToken(
@@ -64,11 +67,22 @@ class IdentityService:
             )
 
             self.db.add(verification)
+
+            # Queue the delivery in the same transaction as the token.
+            # The raw token is stored encrypted, never in plain text.
+            self.db.add(
+                IdentityEmailOutbox(
+                    user_id=user.id,
+                    recipient=user.email,
+                    purpose="email_verification",
+                    encrypted_token=encrypt_email_token(raw_token),
+                    expires_at=verification.expires_at,
+                )
+            )
+
             self.db.commit()
             self.db.refresh(user)
 
-            # Email delivery is intentionally delegated to the
-            # notification/outbox integration.
             # Never log or return raw verification tokens.
 
             return user
@@ -165,7 +179,7 @@ class IdentityService:
         }
 
     def refresh(self, raw_refresh_token: str) -> dict[str, object]:
-        """Rotate a refresh token and revoke its previous value."""
+        """Rotate a refresh token and detect reuse of consumed tokens."""
 
         now = datetime.now(UTC)
         token_digest = hash_token(raw_refresh_token)
@@ -176,14 +190,31 @@ class IdentityService:
         )
 
         if session is None:
-            # Do not reveal whether the token existed.
+            reused_token = self.db.scalar(
+                select(RefreshTokenHistory)
+                .where(RefreshTokenHistory.token_hash == token_digest)
+                .with_for_update()
+            )
+
+            if reused_token is not None:
+                # A previously consumed token has been replayed.
+                # Revoke all sessions created from the compromised family.
+                self.db.execute(
+                    update(AuthSession)
+                    .where(
+                        AuthSession.family_id == reused_token.family_id,
+                        AuthSession.revoked_at.is_(None),
+                    )
+                    .values(revoked_at=now)
+                )
+                self.db.commit()
+
             raise ApplicationError(
                 code="authentication_required",
                 status_code=401,
             )
 
         expires_at = session.expires_at
-
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
 
@@ -196,9 +227,6 @@ class IdentityService:
         user = self.repository.get_user_by_id(session.user_id)
 
         if user is None or not user.is_active:
-            session.revoked_at = now
-            self.db.commit()
-
             raise ApplicationError(
                 code="authentication_required",
                 status_code=401,
@@ -206,17 +234,28 @@ class IdentityService:
 
         new_refresh_token = generate_opaque_token()
 
-        # The old token is invalidated before the new one is issued.
-        session.refresh_token_hash = hash_token(new_refresh_token)
-        session.expires_at = now + timedelta(days=settings.refresh_token_expire_days)
-
         try:
-            self.db.commit()
+            # Record the consumed token so a replay can be detected.
+            self.db.add(
+                RefreshTokenHistory(
+                    session_id=session.id,
+                    family_id=session.family_id,
+                    token_hash=token_digest,
+                    used_at=now,
+                )
+            )
 
+            session.refresh_token_hash = hash_token(new_refresh_token)
+            session.expires_at = now + timedelta(days=settings.refresh_token_expire_days)
+
+            # Build the access token before committing, so a failure here
+            # does not leave the client with an already-rotated token.
             access_token = create_access_token(
                 user_id=user.id,
                 session_id=session.id,
             )
+
+            self.db.commit()
 
         except Exception:
             self.db.rollback()
@@ -264,7 +303,7 @@ class IdentityService:
         purpose: str,
         lifetime: timedelta,
     ) -> str:
-        """Create a hashed, single-use security token."""
+        """Create a hashed, single-use security token and queue its delivery."""
 
         raw_token = generate_opaque_token()
 
@@ -275,8 +314,25 @@ class IdentityService:
             expires_at=datetime.now(UTC) + lifetime,
         )
 
-        self.db.add(token)
-        self.db.commit()
+        try:
+            self.db.add(token)
+
+            # Token and delivery event are committed atomically.
+            self.db.add(
+                IdentityEmailOutbox(
+                    user_id=user.id,
+                    recipient=user.email,
+                    purpose=purpose,
+                    encrypted_token=encrypt_email_token(raw_token),
+                    expires_at=token.expires_at,
+                )
+            )
+
+            self.db.commit()
+
+        except Exception:
+            self.db.rollback()
+            raise
 
         return raw_token
 

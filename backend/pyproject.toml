@@ -25,6 +25,7 @@ dev = [
     "pwdlib[argon2]>=0.2.1",
     "PyJWT[crypto]>=2.10.1",
     "email-validator>=2.2.0",
+    "cryptography>=44.0.0",
 ]
 
 [tool.uv]
@@ -33,6 +34,7 @@ package = false
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

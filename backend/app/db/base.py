@@ -1,8 +1,50 @@
-"""Central ORM metadata imports for Alembic."""
+"""Central ORM metadata imports for Alembic.
+
+Every domain model must be imported here so that all tables
+are registered in Base.metadata before migration autogeneration.
+"""
 
 from app.db.session import Base
 
-# Domain models will be imported here as they are implemented.
-# This ensures Alembic can discover all registered ORM models.
+# Authorization.
+from app.modules.authorization.models import (
+    Permission,
+    Role,
+    RolePermission,
+)
 
-__all__ = ["Base"]
+# Identity.
+from app.modules.identity.models import (
+    AuthSession,
+    IdentityEmailOutbox,
+    OneTimeToken,
+    RefreshTokenHistory,
+    User,
+)
+
+# Organizations.
+from app.modules.organizations.models import (
+    Membership,
+    Organization,
+    OrganizationInvitation,
+)
+
+# User preferences.
+from app.modules.preferences.models import UserPreference
+
+# Keep explicit exports for predictable imports.
+__all__ = [
+    "Base",
+    "User",
+    "AuthSession",
+    "OneTimeToken",
+    "UserPreference",
+    "Organization",
+    "Membership",
+    "OrganizationInvitation",
+    "Role",
+    "Permission",
+    "RolePermission",
+    "RefreshTokenHistory",
+    "IdentityEmailOutbox",
+]

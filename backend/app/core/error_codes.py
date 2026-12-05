@@ -37,6 +37,30 @@ ERROR_MESSAGES: dict[str, dict[Locale, str]] = {
         "en": "The request could not be processed.",
         "es": "No se pudo procesar la solicitud.",
     },
+    "invalid_credentials": {
+        "en": "The supplied credentials are invalid.",
+        "es": "Las credenciales proporcionadas no son válidas.",
+    },
+    "authentication_rate_limited": {
+        "en": "Too many failed attempts. Please try again later.",
+        "es": "Demasiados intentos fallidos. Inténtalo más tarde.",
+    },
+    "invalid_or_expired_token": {
+        "en": "The token is invalid or has expired.",
+        "es": "El token no es válido o ha caducado.",
+    },
+    "invalid_or_expired_invitation": {
+        "en": "The invitation is invalid or has expired.",
+        "es": "La invitación no es válida o ha caducado.",
+    },
+    "invalid_organization_context": {
+        "en": "A valid organization context is required.",
+        "es": "Se requiere un contexto de organización válido.",
+    },
+    "authorization_configuration_error": {
+        "en": "Authorization is temporarily unavailable.",
+        "es": "La configuración de autorización no está disponible.",
+    },
 }
 
 

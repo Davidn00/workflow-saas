@@ -1,4 +1,3 @@
-
 """RBAC ORM models."""
 
 import uuid

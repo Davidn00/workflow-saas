@@ -1,4 +1,3 @@
-
 """Reusable RBAC authorization dependencies."""
 
 from collections.abc import Callable

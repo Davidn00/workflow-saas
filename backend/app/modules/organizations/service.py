@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import ApplicationError
-from app.modules.identity.models import User
+from app.modules.authorization.models import Role
+from app.modules.identity.email_tokens import encrypt_email_token
+from app.modules.identity.models import IdentityEmailOutbox, User
 from app.modules.identity.security import generate_opaque_token, hash_token
 from app.modules.organizations.models import (
     Membership,
@@ -81,23 +83,21 @@ class OrganizationService:
 
         normalized_email = email.strip().lower()
 
-        existing_membership = self.db.scalar(
-            select(Membership)
-            .join(
-                User,
-                User.id == Membership.user_id,
-            )
-            .where(
-                Membership.organization_id == organization_id,
-                User.email == normalized_email,
-            )
-        )
+        existing_user = self.db.scalar(select(User).where(User.email == normalized_email))
 
-        if existing_membership is not None:
-            raise ApplicationError(
-                code="resource_conflict",
-                status_code=409,
+        if existing_user is not None:
+            existing_membership = self.db.scalar(
+                select(Membership).where(
+                    Membership.organization_id == organization_id,
+                    Membership.user_id == existing_user.id,
+                )
             )
+
+            if existing_membership is not None:
+                raise ApplicationError(
+                    code="resource_conflict",
+                    status_code=409,
+                )
 
         raw_token = generate_opaque_token()
 
@@ -113,6 +113,30 @@ class OrganizationService:
 
         try:
             self.db.add(invitation)
+            # Queue the invitation email in the same transaction.
+            # The raw token is stored encrypted, never in plain text.
+            self.db.add(
+                IdentityEmailOutbox(
+                    user_id=existing_user.id if existing_user is not None else None,
+                    recipient=normalized_email,
+                    purpose="organization_invitation",
+                    encrypted_token=encrypt_email_token(raw_token),
+                    expires_at=invitation.expires_at,
+                )
+            )
+
+            if existing_user is not None:
+                # Registered users receive a pending membership.
+                # It becomes active only after accepting the invitation.
+                self.db.add(
+                    Membership(
+                        organization_id=organization_id,
+                        user_id=existing_user.id,
+                        role_id=role_id,
+                        status="PENDING",
+                    )
+                )
+
             self.db.commit()
             self.db.refresh(invitation)
 
@@ -156,28 +180,37 @@ class OrganizationService:
             )
 
         existing = self.db.scalar(
-            select(Membership).where(
+            select(Membership)
+            .where(
                 Membership.organization_id == invitation.organization_id,
                 Membership.user_id == user.id,
             )
+            .with_for_update()
         )
 
         if existing is not None:
-            raise ApplicationError(
-                code="resource_conflict",
-                status_code=409,
-            )
+            if existing.status != "PENDING":
+                raise ApplicationError(
+                    code="resource_conflict",
+                    status_code=409,
+                )
 
-        membership = Membership(
-            organization_id=invitation.organization_id,
-            user_id=user.id,
-            role_id=invitation.role_id,
-            status="ACTIVE",
-        )
+            # Activate the existing pending membership.
+            existing.status = "ACTIVE"
+            existing.role_id = invitation.role_id
+            membership = existing
+
+        else:
+            membership = Membership(
+                organization_id=invitation.organization_id,
+                user_id=user.id,
+                role_id=invitation.role_id,
+                status="ACTIVE",
+            )
+            self.db.add(membership)
 
         try:
             invitation.accepted_at = now
-            self.db.add(membership)
             self.db.commit()
             self.db.refresh(membership)
 
@@ -205,3 +238,104 @@ class OrganizationService:
         )
 
         return list(self.db.scalars(statement).all())
+
+    def update_membership_status(
+        self,
+        organization_id: uuid.UUID,
+        membership_id: uuid.UUID,
+        new_status: str,
+    ) -> Membership:
+        """Activate or suspend an organization membership."""
+
+        membership = self.db.scalar(
+            select(Membership)
+            .where(
+                Membership.id == membership_id,
+                Membership.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+
+        if membership is None:
+            raise ApplicationError(
+                code="resource_not_found",
+                status_code=404,
+            )
+
+        owner_role = self.db.scalar(select(Role).where(Role.id == membership.role_id))
+
+        # The organization owner cannot be suspended through this endpoint.
+        if owner_role is not None and owner_role.code == "OWNER":
+            raise ApplicationError(
+                code="permission_denied",
+                status_code=403,
+            )
+
+        membership.status = new_status
+
+        try:
+            self.db.commit()
+            self.db.refresh(membership)
+            return membership
+
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def update_membership_role(
+        self,
+        organization_id: uuid.UUID,
+        membership_id: uuid.UUID,
+        new_role_id: uuid.UUID,
+    ) -> Membership:
+        """Change a member's role within the same organization."""
+
+        membership = self.db.scalar(
+            select(Membership)
+            .where(
+                Membership.id == membership_id,
+                Membership.organization_id == organization_id,
+                Membership.status == "ACTIVE",
+            )
+            .with_for_update()
+        )
+
+        if membership is None:
+            raise ApplicationError(
+                code="resource_not_found",
+                status_code=404,
+            )
+
+        current_role = self.db.get(Role, membership.role_id)
+        new_role = self.db.get(Role, new_role_id)
+
+        if current_role is None or new_role is None:
+            raise ApplicationError(
+                code="resource_not_found",
+                status_code=404,
+            )
+
+        # Built-in roles are shared across organizations.
+        if new_role.organization_id is not None or not new_role.is_system:
+            raise ApplicationError(
+                code="permission_denied",
+                status_code=403,
+            )
+
+        # Ownership transfer requires a separate business operation.
+        if current_role.code == "OWNER" or new_role.code == "OWNER":
+            raise ApplicationError(
+                code="permission_denied",
+                status_code=403,
+            )
+
+        membership.role_id = new_role.id
+
+        try:
+            self.db.commit()
+            self.db.refresh(membership)
+            return membership
+
+        except Exception:
+            self.db.rollback()
+            raise
