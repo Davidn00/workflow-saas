@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints.health import router as health_router
+from app.modules.crm.router import router as crm_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.router import users_router
 from app.modules.organizations.router import router as organizations_router
@@ -22,3 +23,6 @@ api_router.include_router(preferences_router)
 
 # Organization and membership management.
 api_router.include_router(organizations_router)
+
+# Customer relationship management and commercial pipeline.
+api_router.include_router(crm_router)

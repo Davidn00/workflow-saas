@@ -13,6 +13,9 @@ from app.modules.authorization.models import (
     RolePermission,
 )
 
+# CRM.
+from app.modules.crm.models import Contact, Customer, CustomerNote, Deal
+
 # Identity.
 from app.modules.identity.models import (
     AuthSession,
@@ -47,4 +50,8 @@ __all__ = [
     "RolePermission",
     "RefreshTokenHistory",
     "IdentityEmailOutbox",
+    "Customer",
+    "Contact",
+    "CustomerNote",
+    "Deal",
 ]
