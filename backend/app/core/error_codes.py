@@ -61,6 +61,18 @@ ERROR_MESSAGES: dict[str, dict[Locale, str]] = {
         "en": "Authorization is temporarily unavailable.",
         "es": "La configuración de autorización no está disponible.",
     },
+    "task_invalid_transition": {
+        "en": "The requested task status transition is not allowed.",
+        "es": "La transición de estado solicitada no está permitida.",
+    },
+    "task_completion_requirements": {
+        "en": "The task does not meet the completion requirements.",
+        "es": "La tarea no cumple los requisitos para completarse.",
+    },
+    "task_version_conflict": {
+        "en": "The task was modified by another user. Reload it and try again.",
+        "es": "La tarea fue modificada por otro usuario. Recárgala e inténtalo nuevamente.",
+    },
 }
 
 

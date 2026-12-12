@@ -35,6 +35,9 @@ from app.modules.organizations.models import (
 # User preferences.
 from app.modules.preferences.models import UserPreference
 
+# Task management.
+from app.modules.tasks.models import Task, TaskComment, TaskHistory
+
 # Keep explicit exports for predictable imports.
 __all__ = [
     "Base",
@@ -54,4 +57,7 @@ __all__ = [
     "Contact",
     "CustomerNote",
     "Deal",
+    "Task",
+    "TaskComment",
+    "TaskHistory",
 ]
