@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import ApplicationError
+from app.modules.audit.service import AuditService
 from app.modules.authorization.models import Role
 from app.modules.identity.email_tokens import encrypt_email_token
 from app.modules.identity.models import IdentityEmailOutbox, User
@@ -244,6 +245,7 @@ class OrganizationService:
         organization_id: uuid.UUID,
         membership_id: uuid.UUID,
         new_status: str,
+        actor_user_id: uuid.UUID,
     ) -> Membership:
         """Activate or suspend an organization membership."""
 
@@ -271,9 +273,26 @@ class OrganizationService:
                 status_code=403,
             )
 
+        # Keep the previous status for the audit trail.
+        old_status = membership.status
+
         membership.status = new_status
 
         try:
+            AuditService(
+                self.db,
+                organization_id,
+            ).record(
+                actor_user_id=actor_user_id,
+                action="MEMBERSHIP_STATUS_CHANGED",
+                resource_type="membership",
+                resource_id=membership.id,
+                metadata={
+                    "old_status": old_status,
+                    "new_status": new_status,
+                },
+            )
+
             self.db.commit()
             self.db.refresh(membership)
             return membership
@@ -287,6 +306,7 @@ class OrganizationService:
         organization_id: uuid.UUID,
         membership_id: uuid.UUID,
         new_role_id: uuid.UUID,
+        actor_user_id: uuid.UUID,
     ) -> Membership:
         """Change a member's role within the same organization."""
 
@@ -329,9 +349,29 @@ class OrganizationService:
                 status_code=403,
             )
 
+        # Keep the previous role for the audit trail.
+        old_role_id = membership.role_id
+        old_role_code = current_role.code
+
         membership.role_id = new_role.id
 
         try:
+            AuditService(
+                self.db,
+                organization_id,
+            ).record(
+                actor_user_id=actor_user_id,
+                action="MEMBERSHIP_ROLE_CHANGED",
+                resource_type="membership",
+                resource_id=membership.id,
+                metadata={
+                    "old_role_id": str(old_role_id),
+                    "old_role_code": old_role_code,
+                    "new_role_id": str(new_role.id),
+                    "new_role_code": new_role.code,
+                },
+            )
+
             self.db.commit()
             self.db.refresh(membership)
             return membership

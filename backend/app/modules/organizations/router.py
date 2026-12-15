@@ -179,6 +179,7 @@ def update_member_status(
         organization_id=context.organization.id,
         membership_id=membership_id,
         new_status=data.status,
+        actor_user_id=context.membership.user_id,
     )
 
     return MembershipResponse.model_validate(membership)
@@ -200,6 +201,7 @@ def update_member_role(
         organization_id=context.organization.id,
         membership_id=membership_id,
         new_role_id=data.role_id,
+        actor_user_id=context.membership.user_id,
     )
 
     return MembershipResponse.model_validate(membership)

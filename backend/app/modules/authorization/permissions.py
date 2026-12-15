@@ -46,13 +46,16 @@ PERMISSIONS: dict[str, str] = {
     "task:comment:update": "Update authored task comments.",
     "task:comment:delete": "Delete authored task comments.",
     "task:history:read": "View task change history.",
-    # Workflow and approvals.
+    # Workflow definitions.
     "workflow:read": "View workflows.",
     "workflow:create": "Create workflows.",
     "workflow:update": "Update draft workflows.",
-    "workflow:publish": "Publish workflow versions.",
+    "workflow:publish": "Publish immutable workflow versions.",
+    # Approval requests and decisions.
+    "approval:create": "Create approval requests.",
     "approval:read": "View approval requests.",
-    "approval:decide": "Make approval decisions.",
+    "approval:decide": "Approve or reject assigned approval steps.",
+    "approval:cancel": "Cancel authorized pending approval requests.",
     # Audit.
     "audit:read": "View organization audit events.",
 }
@@ -98,8 +101,10 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "workflow:create",
         "workflow:update",
         "workflow:publish",
+        "approval:create",
         "approval:read",
         "approval:decide",
+        "approval:cancel",
         "audit:read",
     },
     "MEMBER": {
@@ -124,7 +129,10 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "task:comment:update",
         "task:history:read",
         "workflow:read",
+        "approval:create",
         "approval:read",
+        "approval:decide",
+        "approval:cancel",
     },
     "VIEWER": {
         "organization:read",

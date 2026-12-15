@@ -73,6 +73,40 @@ ERROR_MESSAGES: dict[str, dict[Locale, str]] = {
         "en": "The task was modified by another user. Reload it and try again.",
         "es": "La tarea fue modificada por otro usuario. Recárgala e inténtalo nuevamente.",
     },
+    # Workflow definitions.
+    "workflow_not_editable": {
+        "en": "Only draft workflows can be modified.",
+        "es": "Solo se pueden modificar workflows en estado borrador.",
+    },
+    "workflow_invalid_definition": {
+        "en": "The workflow definition is invalid.",
+        "es": "La definición del workflow no es válida.",
+    },
+    "workflow_version_conflict": {
+        "en": "The workflow was modified by another user.",
+        "es": "El workflow fue modificado por otro usuario.",
+    },
+    # Approval requests.
+    "approval_invalid_transition": {
+        "en": "The requested approval transition is not allowed.",
+        "es": "La transición de aprobación solicitada no está permitida.",
+    },
+    "approval_version_conflict": {
+        "en": "The approval request was modified concurrently.",
+        "es": "La solicitud de aprobación fue modificada simultáneamente.",
+    },
+    "approval_expired": {
+        "en": "The approval request has expired.",
+        "es": "La solicitud de aprobación ha caducado.",
+    },
+    "approval_not_current_step": {
+        "en": "This approval step is not currently active.",
+        "es": "Este paso de aprobación no está actualmente activo.",
+    },
+    "approval_not_assigned": {
+        "en": "You are not the assigned approver for this step.",
+        "es": "No eres el aprobador asignado a este paso.",
+    },
 }
 
 

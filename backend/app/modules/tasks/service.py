@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.exceptions import ApplicationError
+from app.modules.audit.service import AuditService
 from app.modules.authorization.models import Permission, Role, RolePermission
 from app.modules.crm.models import Customer, Deal
 from app.modules.organizations.models import Membership
@@ -234,6 +235,26 @@ class TaskService:
             )
         )
 
+    def _add_audit(
+        self,
+        action: str,
+        resource_id: uuid.UUID,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Append a task-related event to the current transaction."""
+
+        AuditService(
+            self.db,
+            self.organization_id,
+        ).record(
+            actor_user_id=self.actor_id,
+            action=action,
+            resource_type="task",
+            resource_id=resource_id,
+            outcome="SUCCESS",
+            metadata=metadata,
+        )
+
     def _commit(self) -> None:
         """Commit atomically and translate concurrency/database conflicts."""
 
@@ -304,7 +325,14 @@ class TaskService:
                 "priority": task.priority,
             },
         )
-
+        self._add_audit(
+            "TASK_CREATED",
+            task.id,
+            {
+                "priority": task.priority,
+                "assigned_to_user_id": str(assignee_id),
+            },
+        )
         self._commit()
         return self._refresh(task)
 
@@ -375,7 +403,13 @@ class TaskService:
         task.updated_at = utc_now()
 
         self._add_history(task, "UPDATED", changes)
-
+        self._add_audit(
+            "TASK_UPDATED",
+            task.id,
+            {
+                "modified_fields": list(changes.keys()),
+            },
+        )
         self._commit()
         return self._refresh(task)
 
@@ -420,7 +454,14 @@ class TaskService:
                 "new_assignee_user_id": str(new_assignee_id),
             },
         )
-
+        self._add_audit(
+            "TASK_REASSIGNED",
+            task.id,
+            {
+                "old_assignee_user_id": str(old_assignee),
+                "new_assignee_user_id": str(new_assignee_id),
+            },
+        )
         self._commit()
         return self._refresh(task)
 
@@ -497,7 +538,14 @@ class TaskService:
                 "completion_note": (task.completion_note if new_status == "COMPLETED" else None),
             },
         )
-
+        self._add_audit(
+            "TASK_STATUS_CHANGED",
+            task.id,
+            {
+                "old_status": current_status,
+                "new_status": new_status,
+            },
+        )
         self._commit()
         return self._refresh(task)
 
@@ -632,7 +680,13 @@ class TaskService:
             "COMMENT_ADDED",
             {"comment_id": str(comment.id)},
         )
-
+        self._add_audit(
+            "TASK_COMMENT_CREATED",
+            task.id,
+            {
+                "comment_id": str(comment.id),
+            },
+        )
         self._commit()
         return self._refresh(comment)
 
@@ -684,7 +738,13 @@ class TaskService:
                 "new_body": body,
             },
         )
-
+        self._add_audit(
+            "TASK_COMMENT_UPDATE",
+            task.id,
+            {
+                "comment_id": str(comment.id),
+            },
+        )
         self._commit()
         return self._refresh(comment)
 
@@ -705,7 +765,13 @@ class TaskService:
             "COMMENT_DELETED",
             {"comment_id": str(comment.id)},
         )
-
+        self._add_audit(
+            "TASK_COMMENT_DELETE",
+            task.id,
+            {
+                "comment_id": str(comment.id),
+            },
+        )
         self._commit()
 
     def _get_comment(self, comment_id: uuid.UUID) -> TaskComment:

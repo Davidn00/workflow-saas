@@ -6,6 +6,9 @@ are registered in Base.metadata before migration autogeneration.
 
 from app.db.session import Base
 
+# Immutable audit events.
+from app.modules.audit.models import AuditEvent
+
 # Authorization.
 from app.modules.authorization.models import (
     Permission,
@@ -38,6 +41,15 @@ from app.modules.preferences.models import UserPreference
 # Task management.
 from app.modules.tasks.models import Task, TaskComment, TaskHistory
 
+# Workflow definitions and approval engine.
+from app.modules.workflows.models import (
+    ApprovalDecision,
+    ApprovalRequest,
+    ApprovalStep,
+    Workflow,
+    WorkflowVersion,
+)
+
 # Keep explicit exports for predictable imports.
 __all__ = [
     "Base",
@@ -60,4 +72,10 @@ __all__ = [
     "Task",
     "TaskComment",
     "TaskHistory",
+    "Workflow",
+    "WorkflowVersion",
+    "ApprovalRequest",
+    "ApprovalStep",
+    "ApprovalDecision",
+    "AuditEvent",
 ]

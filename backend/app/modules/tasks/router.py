@@ -45,7 +45,7 @@ def _service(
     )
 
 
-#def _history_response(record: object) -> TaskHistoryResponse:
+# def _history_response(record: object) -> TaskHistoryResponse:
 def _history_response(item: TaskHistory) -> TaskHistoryResponse:
     """Deserialize stored JSON changes into the public response contract."""
 
