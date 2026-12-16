@@ -22,6 +22,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.core.exceptions import ApplicationError
 from app.modules.audit.service import AuditService
 from app.modules.authorization.models import Role
+from app.modules.notifications.service import NotificationService
 from app.modules.organizations.models import Membership
 from app.modules.workflows.conditions import evaluate_condition
 from app.modules.workflows.models import (
@@ -710,7 +711,22 @@ class ApprovalService:
                 "new_request_status": request.status,
             },
         )
-
+        # Notify the requester when the approval reaches a terminal state.
+        if request.status in {"APPROVED", "REJECTED"}:
+            NotificationService(self.db).queue_template_email(
+                user_id=request.requester_user_id,
+                organization_id=self.organization_id,
+                purpose="approval_decision",
+                template_name="approval_decision",
+                subject="Approval decision",
+                idempotency_key=(f"approval-decision:{request.id}:{request.version + 1}"),
+                context={
+                    "recipient_name": "",
+                    "request_title": request.title,
+                    "decision": request.status,
+                    "application_url": "http://localhost:5173",
+                },
+            )
         self._commit()
         self.db.refresh(request)
 

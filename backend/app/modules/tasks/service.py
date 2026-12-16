@@ -24,6 +24,7 @@ from app.core.exceptions import ApplicationError
 from app.modules.audit.service import AuditService
 from app.modules.authorization.models import Permission, Role, RolePermission
 from app.modules.crm.models import Customer, Deal
+from app.modules.notifications.service import NotificationService
 from app.modules.organizations.models import Membership
 from app.modules.tasks.models import Task, TaskComment, TaskHistory
 
@@ -333,6 +334,23 @@ class TaskService:
                 "assigned_to_user_id": str(assignee_id),
             },
         )
+
+        # Avoid notifying users about their own task assignment.
+        if assignee_id != self.actor_id:
+            NotificationService(self.db).queue_template_email(
+                user_id=assignee_id,
+                organization_id=self.organization_id,
+                purpose="task_assigned",
+                template_name="task_assigned",
+                subject="New task assigned",
+                idempotency_key=f"task-assigned:{task.id}:1",
+                context={
+                    "recipient_name": "",
+                    "task_title": task.title,
+                    "due_date": (task.due_at.isoformat() if task.due_at else "Not specified"),
+                    "application_url": "http://localhost:5173",
+                },
+            )
         self._commit()
         return self._refresh(task)
 
@@ -460,6 +478,21 @@ class TaskService:
             {
                 "old_assignee_user_id": str(old_assignee),
                 "new_assignee_user_id": str(new_assignee_id),
+            },
+        )
+        # Notify the new assignee only after a valid reassignment.
+        NotificationService(self.db).queue_template_email(
+            user_id=new_assignee_id,
+            organization_id=self.organization_id,
+            purpose="task_assigned",
+            template_name="task_assigned",
+            subject="New task assigned",
+            idempotency_key=(f"task-reassigned:{task.id}:{task.version + 1}"),
+            context={
+                "recipient_name": "",
+                "task_title": task.title,
+                "due_date": (task.due_at.isoformat() if task.due_at else "Not specified"),
+                "application_url": "http://localhost:5173",
             },
         )
         self._commit()

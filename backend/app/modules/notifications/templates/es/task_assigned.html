@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Nueva tarea asignada</title>
+</head>
+<body>
+    <h2>Hola {{ recipient_name }}</h2>
+
+    <p>Se te ha asignado una nueva tarea.</p>
+
+    <h3>{{ task_title }}</h3>
+
+    <p>
+        Fecha de vencimiento:
+        {{ due_date }}
+    </p>
+
+    <p>
+        <a href="{{ application_url }}">Abrir WorkFlow SaaS</a>
+    </p>
+</body>
+</html>

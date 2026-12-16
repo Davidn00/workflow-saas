@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>New task assigned</title>
+</head>
+<body>
+    <h2>Hello {{ recipient_name }}</h2>
+
+    <p>A new task has been assigned to you.</p>
+
+    <h3>{{ task_title }}</h3>
+
+    <p>
+        Due date:
+        {{ due_date }}
+    </p>
+
+    <p>
+        <a href="{{ application_url }}">Open WorkFlow SaaS</a>
+    </p>
+</body>
+</html>

@@ -16,6 +16,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.modules.authorization.models import Role
 
 def utc_now() -> datetime:
     """Return the current UTC datetime."""
@@ -120,7 +124,8 @@ class Membership(Base):
     organization: Mapped["Organization"] = relationship(
         back_populates="memberships",
     )
-
+    role: Mapped["Role"] = relationship()
+    
     __table_args__ = (
         UniqueConstraint(
             "organization_id",

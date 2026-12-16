@@ -428,17 +428,13 @@ class ApprovalStep(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id",
-            "id",
-            "request_id",
-            name="uq_approval_steps_organization_id",
+        CheckConstraint(
+            "step_index >= 0",
+            name="ck_approval_steps_index",
         ),
-        UniqueConstraint(
-            "organization_id",
-            "request_id",
-            "step_index",
-            name="uq_approval_steps_request_index",
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED', 'SKIPPED')",
+            name="ck_approval_steps_status",
         ),
         ForeignKeyConstraint(
             ["organization_id", "request_id"],
@@ -451,13 +447,24 @@ class ApprovalStep(Base):
             ["memberships.organization_id", "memberships.user_id"],
             name="fk_approval_steps_approver_membership",
         ),
-        CheckConstraint(
-            "step_index >= 0",
-            name="ck_approval_steps_index",
+        # Target of composite FKs from other tenant-scoped tables.
+        UniqueConstraint(
+            "organization_id",
+            "id",
+            name="uq_approval_steps_organization_id",
         ),
-        CheckConstraint(
-            "status IN ('PENDING', 'APPROVED', 'REJECTED', 'SKIPPED')",
-            name="ck_approval_steps_status",
+        # Target of approval_decisions.fk_approval_decisions_step_request_tenant.
+        UniqueConstraint(
+            "organization_id",
+            "id",
+            "request_id",
+            name="uq_approval_steps_org_id_request",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "request_id",
+            "step_index",
+            name="uq_approval_steps_request_index",
         ),
         Index(
             "ix_approval_steps_org_request_status",

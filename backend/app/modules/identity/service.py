@@ -25,6 +25,7 @@ from app.modules.identity.security import (
     hash_token,
     verify_password,
 )
+from app.modules.outbox.service import OutboxService
 
 settings = get_settings()
 
@@ -70,14 +71,26 @@ class IdentityService:
 
             # Queue the delivery in the same transaction as the token.
             # The raw token is stored encrypted, never in plain text.
-            self.db.add(
-                IdentityEmailOutbox(
-                    user_id=user.id,
-                    recipient=user.email,
-                    purpose="email_verification",
-                    encrypted_token=encrypt_email_token(raw_token),
-                    expires_at=verification.expires_at,
-                )
+
+            identity_event = IdentityEmailOutbox(
+                user_id=user.id,
+                recipient=user.email,
+                purpose="email_verification",
+                encrypted_token=encrypt_email_token(raw_token),
+                expires_at=verification.expires_at,
+            )
+
+            self.db.add(identity_event)
+            self.db.flush()
+
+            # Queue the email in the same transaction as the account
+            # and the verification token.
+            OutboxService(self.db).enqueue(
+                event_type="IDENTITY_EMAIL_REQUESTED",
+                deduplication_key=f"identity-email:{identity_event.id}",
+                payload={
+                    "identity_email_outbox_id": str(identity_event.id),
+                },
             )
 
             self.db.commit()
@@ -318,16 +331,25 @@ class IdentityService:
             self.db.add(token)
 
             # Token and delivery event are committed atomically.
-            self.db.add(
-                IdentityEmailOutbox(
-                    user_id=user.id,
-                    recipient=user.email,
-                    purpose=purpose,
-                    encrypted_token=encrypt_email_token(raw_token),
-                    expires_at=token.expires_at,
-                )
+
+            identity_event = IdentityEmailOutbox(
+                user_id=user.id,
+                recipient=user.email,
+                purpose=purpose,
+                encrypted_token=encrypt_email_token(raw_token),
+                expires_at=token.expires_at,
             )
 
+            self.db.add(identity_event)
+            self.db.flush()
+
+            OutboxService(self.db).enqueue(
+                event_type="IDENTITY_EMAIL_REQUESTED",
+                deduplication_key=f"identity-email:{identity_event.id}",
+                payload={
+                    "identity_email_outbox_id": str(identity_event.id),
+                },
+            )
             self.db.commit()
 
         except Exception:

@@ -19,6 +19,9 @@ from app.modules.authorization.models import (
 # CRM.
 from app.modules.crm.models import Contact, Customer, CustomerNote, Deal
 
+# Export artifacts.
+from app.modules.exports.models import ExportArtifact
+
 # Identity.
 from app.modules.identity.models import (
     AuthSession,
@@ -28,11 +31,24 @@ from app.modules.identity.models import (
     User,
 )
 
+# Background job persistence.
+from app.modules.jobs.models import BackgroundJob
+
+# Transactional notifications.
+from app.modules.notifications.models import EmailDelivery
+
 # Organizations.
 from app.modules.organizations.models import (
     Membership,
     Organization,
     OrganizationInvitation,
+)
+
+# Stage 6: asynchronous jobs.
+# Stage 6: transactional outbox.
+from app.modules.outbox.models import (
+    OutboxEvent,
+    ProcessedEvent,
 )
 
 # User preferences.
@@ -49,6 +65,10 @@ from app.modules.workflows.models import (
     Workflow,
     WorkflowVersion,
 )
+
+# Notifications.
+
+# Exports.
 
 # Keep explicit exports for predictable imports.
 __all__ = [
@@ -78,4 +98,12 @@ __all__ = [
     "ApprovalStep",
     "ApprovalDecision",
     "AuditEvent",
+    "BackgroundJob",
+    "EmailDelivery",
+    "ExportArtifact",
+    "BackgroundJob",
+    "OutboxEvent",
+    "ProcessedEvent",
+    "EmailDelivery",
+    "ExportArtifact",
 ]

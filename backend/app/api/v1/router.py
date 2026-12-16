@@ -5,8 +5,10 @@ from fastapi import APIRouter
 from app.api.v1.endpoints.health import router as health_router
 from app.modules.audit.router import router as audit_router
 from app.modules.crm.router import router as crm_router
+from app.modules.exports.router import router as exports_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.router import users_router
+from app.modules.jobs.router import router as jobs_router
 from app.modules.organizations.router import router as organizations_router
 from app.modules.preferences.router import router as preferences_router
 from app.modules.tasks.router import router as tasks_router
@@ -42,3 +44,7 @@ api_router.include_router(approvals_router)
 
 # Organization-scoped immutable audit queries.
 api_router.include_router(audit_router)
+
+# Background jobs and exports.
+api_router.include_router(jobs_router)
+api_router.include_router(exports_router)

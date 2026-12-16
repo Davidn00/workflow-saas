@@ -58,6 +58,8 @@ PERMISSIONS: dict[str, str] = {
     "approval:cancel": "Cancel authorized pending approval requests.",
     # Audit.
     "audit:read": "View organization audit events.",
+    # Background operations and exports.
+    "task:export": "Request and download organization task exports.",
 }
 
 # The role names and their permissions are deliberately centralized.
@@ -106,6 +108,7 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "approval:decide",
         "approval:cancel",
         "audit:read",
+        "task:export",
     },
     "MEMBER": {
         "organization:read",
