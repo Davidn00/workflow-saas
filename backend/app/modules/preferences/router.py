@@ -18,23 +18,25 @@ router = APIRouter(prefix="/users/me/preferences", tags=["Preferences"])
 def get_preferences(
     user: CurrentUser,
     db: Session = Depends(get_db),
-) -> UserPreference:
-    """Retrieve or initialize the current user's preferences."""
+) -> UserPreferenceResponse:
+    """Return saved preferences without overwriting guest choices."""
 
     preference = db.get(UserPreference, user.id)
 
     if preference is None:
-        preference = UserPreference(
-            user_id=user.id,
+        return UserPreferenceResponse(
             locale="en",
             theme="system",
+            is_initialized=False,
         )
 
-        db.add(preference)
-        db.commit()
-        db.refresh(preference)
-
-    return preference
+    return UserPreferenceResponse.model_validate(
+        {
+            "locale": preference.locale,
+            "theme": preference.theme,
+            "is_initialized": True,
+        }
+    )
 
 
 @router.patch("", response_model=UserPreferenceResponse)

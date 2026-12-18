@@ -1,6 +1,7 @@
 """Organization and membership HTTP endpoints."""
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
@@ -8,22 +9,29 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApplicationError
 from app.db.session import get_db
-from app.modules.authorization.dependencies import require_permission
-from app.modules.authorization.models import Role
-from app.modules.identity.dependencies import CurrentUser
-from app.modules.organizations.dependencies import (
-    OrganizationContext,
+from app.modules.authorization.dependencies import (
+    require_organization_membership,
+    require_permission,
 )
-from app.modules.organizations.models import Membership
+from app.modules.authorization.models import Permission, Role, RolePermission
+from app.modules.identity.dependencies import CurrentUser
+from app.modules.identity.models import User
+from app.modules.organizations.dependencies import OrganizationContext
+from app.modules.organizations.models import Membership, OrganizationInvitation
 from app.modules.organizations.schemas import (
+    CurrentOrganizationContextResponse,
     InvitationAccept,
     InvitationCreate,
     InvitationResponse,
     MembershipResponse,
     MembershipRoleUpdate,
     MembershipStatusUpdate,
+    MemberUserResponse,
     OrganizationCreate,
+    OrganizationMemberResponse,
     OrganizationResponse,
+    OrganizationRoleOption,
+    OrganizationRoleResponse,
 )
 from app.modules.organizations.service import OrganizationService
 
@@ -82,19 +90,38 @@ def list_organizations(
 
 @router.get(
     "/organizations/current/members",
-    response_model=list[MembershipResponse],
+    response_model=list[OrganizationMemberResponse],
 )
 def list_members(
     context: OrganizationContext = Depends(require_permission("organization:members:read")),
     db: Session = Depends(get_db),
-) -> list[MembershipResponse]:
-    """List members of the validated active organization."""
+) -> list[OrganizationMemberResponse]:
+    """List members with their public identity and assigned role."""
 
-    statement = select(Membership).where(Membership.organization_id == context.organization.id)
+    statement = (
+        select(Membership, User, Role)
+        .join(User, User.id == Membership.user_id)
+        .join(Role, Role.id == Membership.role_id)
+        .where(Membership.organization_id == context.organization.id)
+        .order_by(User.full_name)
+    )
 
-    memberships = db.scalars(statement).all()
+    records = db.execute(statement).all()
 
-    return [MembershipResponse.model_validate(item) for item in memberships]
+    return [
+        OrganizationMemberResponse.model_validate(
+            {
+                "id": membership.id,
+                "organization_id": membership.organization_id,
+                "user_id": membership.user_id,
+                "status": membership.status,
+                "created_at": membership.created_at,
+                "user": MemberUserResponse.model_validate(user),
+                "role": OrganizationRoleResponse.model_validate(role),
+            }
+        )
+        for membership, user, role in records
+    ]
 
 
 @router.post(
@@ -134,7 +161,7 @@ def create_invitation(
     )
 
     # Return only public invitation information.
-    # Token delivery will be handled by the notification system.
+    # Token delivery is handled by the notification system.
     return InvitationResponse(
         id=invitation.id,
         organization_id=invitation.organization_id,
@@ -205,3 +232,141 @@ def update_member_role(
     )
 
     return MembershipResponse.model_validate(membership)
+
+
+@router.get(
+    "/organizations/current/context",
+    response_model=CurrentOrganizationContextResponse,
+)
+def get_current_organization_context(
+    context: OrganizationContext = Depends(require_organization_membership()),
+    db: Session = Depends(get_db),
+) -> CurrentOrganizationContextResponse:
+    """Return the validated organization and effective RBAC permissions."""
+
+    role = db.get(Role, context.membership.role_id)
+
+    if role is None:
+        raise ApplicationError(
+            code="authorization_configuration_error",
+            status_code=503,
+        )
+
+    permission_statement = (
+        select(Permission.code)
+        .join(
+            RolePermission,
+            RolePermission.permission_id == Permission.id,
+        )
+        .where(RolePermission.role_id == role.id)
+        .order_by(Permission.code)
+    )
+
+    permissions = list(db.scalars(permission_statement).all())
+
+    return CurrentOrganizationContextResponse(
+        organization=OrganizationResponse.model_validate(
+            context.organization
+        ),
+        membership=MembershipResponse.model_validate(
+            context.membership
+        ),
+        role_code=role.code,
+        role_name=role.name,
+        permissions=permissions,
+    )
+
+
+@router.get(
+    "/organizations/current/roles",
+    response_model=list[OrganizationRoleOption],
+)
+def list_assignable_roles(
+    context: OrganizationContext = Depends(require_permission("organization:members:invite")),
+    db: Session = Depends(get_db),
+) -> list[OrganizationRoleOption]:
+    """List system roles that can be assigned to invited members."""
+
+    statement = (
+        select(Role)
+        .where(
+            Role.is_system.is_(True),
+            Role.organization_id.is_(None),
+            Role.code != "OWNER",
+        )
+        .order_by(Role.code)
+    )
+
+    roles = db.scalars(statement).all()
+
+    return [OrganizationRoleOption.model_validate(role) for role in roles]
+
+
+@router.get(
+    "/organizations/current/invitations",
+    response_model=list[InvitationResponse],
+)
+def list_pending_invitations(
+    context: OrganizationContext = Depends(require_permission("organization:members:invite")),
+    db: Session = Depends(get_db),
+) -> list[InvitationResponse]:
+    """List non-expired, non-revoked invitations in the active organization."""
+
+    now = datetime.now(UTC)
+
+    statement = (
+        select(OrganizationInvitation)
+        .where(
+            OrganizationInvitation.organization_id == context.organization.id,
+            OrganizationInvitation.accepted_at.is_(None),
+            OrganizationInvitation.revoked_at.is_(None),
+            OrganizationInvitation.expires_at > now,
+        )
+        .order_by(OrganizationInvitation.created_at.desc())
+    )
+
+    invitations = db.scalars(statement).all()
+
+    # Explicitly map ORM objects to the public response schema.
+    # Do not expose token_hash or encrypted_token.
+    return [
+        InvitationResponse(
+            id=invitation.id,
+            organization_id=invitation.organization_id,
+            email=invitation.email,
+            role_id=invitation.role_id,
+            expires_at=invitation.expires_at,
+        )
+        for invitation in invitations
+    ]
+
+
+@router.delete(
+    "/organizations/current/invitations/{invitation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revoke_invitation(
+    invitation_id: uuid.UUID,
+    context: OrganizationContext = Depends(require_permission("organization:members:invite")),
+    db: Session = Depends(get_db),
+) -> None:
+    """Revoke an invitation belonging to the active organization."""
+
+    invitation = db.scalar(
+        select(OrganizationInvitation).where(
+            OrganizationInvitation.id == invitation_id,
+            OrganizationInvitation.organization_id == context.organization.id,
+            OrganizationInvitation.accepted_at.is_(None),
+            OrganizationInvitation.revoked_at.is_(None),
+        )
+    )
+
+    if invitation is None:
+        raise ApplicationError(
+            code="resource_not_found",
+            status_code=404,
+        )
+
+    invitation.revoked_at = datetime.now(UTC)
+
+    db.commit()

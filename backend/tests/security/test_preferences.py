@@ -80,3 +80,57 @@ def test_invalid_theme_is_rejected(client):
     )
 
     assert response.status_code == 422
+
+
+def test_default_preferences_are_not_persisted_before_first_choice(client):
+    """A new profile can use local guest preferences before synchronization."""
+
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "new-preferences@example.com",
+            "password": "SecurePassword123!",
+            "full_name": "New Preference User",
+        },
+    )
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "new-preferences@example.com",
+            "password": "SecurePassword123!",
+        },
+    )
+
+    headers = {
+        "Authorization": f"Bearer {login.json()['access_token']}",
+    }
+
+    response = client.get(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+
+    assert response.json()["is_initialized"] is False
+
+    synchronized = client.patch(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+        json={
+            "locale": "es",
+            "theme": "dark",
+        },
+    )
+
+    assert synchronized.status_code == 200
+
+    persisted = client.get(
+        "/api/v1/users/me/preferences",
+        headers=headers,
+    )
+
+    assert persisted.json()["locale"] == "es"
+    assert persisted.json()["theme"] == "dark"
+    assert persisted.json()["is_initialized"] is True

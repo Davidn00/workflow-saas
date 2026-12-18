@@ -38,24 +38,38 @@ dependency wiring.
 
 ## Architecture
 
-```text
 React + TypeScript
        |
-       | HTTPS / REST
        v
 FastAPI API v1
-  ├── Identity and Authentication
-  ├── Organizations and Memberships
+  |
+  ├── Identity
+  ├── Organizations
   ├── Authorization / RBAC
   ├── CRM
-  ├── Tasks                         (planned)
-  ├── Workflows and Approvals       (planned)
-  ├── Audit                         (planned)
-  └── Notifications / Exports
+  ├── Tasks
+  ├── Workflows / Approvals
+  ├── Audit
+  ├── Notifications
+  ├── Background Jobs
+  └── Exports
        |
-       ├── PostgreSQL (system of record)
-       └── Redis / Celery (asynchronous work; later stage)
-```
+       ├── PostgreSQL
+       |    ├── Business Data
+       |    ├── Background Jobs
+       |    ├── Transactional Outbox
+       |    ├── Email Deliveries
+       |    └── Export Artifacts
+       |
+       └── Redis / Celery
+            |
+            ├── Default Worker
+            ├── Notification Worker
+            ├── Export Worker
+            ├── Outbox Worker
+            ├── Reminder Worker
+            ├── AI Worker
+            └── Celery Beat
 
 ### Multi-tenancy
 
@@ -72,23 +86,69 @@ crossing organization boundaries at the database level.
 
 ### Backend
 
-- Python 3.12+
-- FastAPI and Pydantic v2
-- SQLAlchemy 2.x
-- PostgreSQL and Alembic
-- Redis and Celery (asynchronous processing stage)
-- Pytest and HTTPX
-- Ruff and mypy
-- `uv` for dependency and environment management
+### Backend
 
-### Frontend
+- Python 3.12+
+- FastAPI
+- Pydantic v2
+- SQLAlchemy 2.x
+- PostgreSQL
+- Alembic
+- Redis
+- Celery
+- Celery Beat
+- Jinja2
+- SMTP / TLS
+- OpenPyXL
+- Pytest
+- HTTPX
+- Ruff
+- mypy
+- uv
+
+## Frontend
+
+The WorkFlow SaaS frontend is a React and TypeScript application
+built with Vite.
+
+### Technology
 
 - React
 - TypeScript
 - Vite
+- React Router
 - Tailwind CSS
 - shadcn/ui
-- i18next / react-i18next
+- TanStack Query
+- Axios
+- React Hook Form
+- Zod
+- i18next
+
+### Features
+
+- User authentication.
+- Organization selection.
+- Permission-aware navigation.
+- Customer relationship management.
+- Commercial opportunities.
+- Task management.
+- Approval workflows.
+- Organization administration.
+- Audit visualization.
+- Spanish and English localization.
+- Light, dark and system themes.
+
+### Development
+
+From the repository root:
+
+```bash
+cd frontend
+
+npm install
+
+npm run dev
 
 ### Infrastructure
 
@@ -122,6 +182,39 @@ workflow-saas/
 │   │   │   ├── identity/
 │   │   │   ├── organizations/
 │   │   │   └── preferences/
+│   │   │   └── crm/
+│   │   │   ├── tasks/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── models.py
+│   │   │   │   ├── schemas.py
+│   │   │   │   ├── service.py
+│   │   │   │   └── router.py
+|   │   │   ├── workflows/
+|   │   │   │   ├── __init__.py
+    │   │   │   ├── models.py
+    │   │   │   ├── schemas.py
+    │   │   │   ├── conditions.py
+    │   │   │   ├── service.py
+    │   │   │   ├── approval_service.py
+    │   │   │   ├── router.py
+    │   │   │   └── approval_router.py
+    │   │   │
+    │   │   ├── audit/
+    │   │   │   ├── __init__.py
+    │   │   │   ├── models.py
+    │   │   │   ├── schemas.py
+    │   │   │   ├── service.py
+    │   │   │   └── router.py
+        |   ├── jobs/
+        │   ├── outbox/
+        │   ├── notifications/
+        │   │   └── templates/
+        │   │       ├── es/
+        │   │       └── en/
+        │   └── exports/
+        └── workers/
+          ├── celery_app.py
+          └── beat_schedule.py
 │   │   └── shared/
 │   ├── migrations/versions/
 │   ├── tests/
@@ -145,6 +238,49 @@ workflow-saas/
 ├── .env.example
 ├── CONTRIBUTING.md
 └── README.md
+frontend/
+├── public/
+│   └── theme-init.js
+├── src/
+│   ├── app/
+│   │   ├── providers/
+│   │   ├── router/
+│   │   └── layouts/
+│   ├── components/
+│   │   ├── ui/
+│   │   ├── common/
+│   │   ├── feedback/
+│   │   └── navigation/
+│   ├── features/
+│   │   ├── auth/
+│   │   ├── organizations/
+│   │   ├── dashboard/
+│   │   ├── crm/
+│   │   ├── tasks/
+│   │   ├── approvals/
+│   │   ├── members/
+│   │   └── audit/
+│   ├── hooks/
+│   ├── i18n/
+│   │   ├── locales/
+│   │   │   ├── es/
+│   │   │   └── en/
+│   │   └── index.ts
+│   ├── lib/
+│   │   ├── api/
+│   │   ├── auth/
+│   │   ├── preferences/
+│   │   ├── permissions/
+│   │   └── utils/
+│   ├── providers/
+│   ├── styles/
+│   ├── types/
+│   └── main.tsx
+├── components.json
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+└── ...
 ```
 
 ## Implemented capabilities
@@ -185,9 +321,63 @@ workflow-saas/
 - Bounded CSV exports with spreadsheet-formula neutralization.
 - Composite foreign keys for tenant-safe relationships.
 
-Stage 3 code is documented in [`docs/stage3.md`](docs/stage3.md).
-Run the migration and verification commands before treating the stage as
-closed in a production environment.
+### Stage 4 — Task management and business rules
+
+- Organization-scoped task management.
+- Task creators and active-member assignments.
+- Optional customer and commercial opportunity relationships.
+- Task priorities, due dates, and explicit status transitions.
+- Manager/member authorization and resource ownership checks.
+- Completion requirements and controlled reopening.
+- Task comments and append-only application history.
+- Optimistic concurrency using SQLAlchemy version tracking.
+- Personal and team operational views.
+- Priority, assignee, status, and due-date filters.
+- Overdue task detection.
+
+### Stage 5 — Workflows, Approvals, and Audit
+
+- Organization-scoped configurable workflow definitions.
+- Declarative workflow conditions with safe evaluation.
+- Sequential approval steps and assigned approvers.
+- Immutable published workflow versions.
+- New workflow revisions without modifying historical publications.
+- Approval requests instantiated from published snapshots.
+- Approval lifecycle: PENDING, APPROVED, REJECTED, CANCELLED.
+- Approval expiration and cancellation.
+- Individual approval decisions and chronological history.
+- Active membership and assigned-approver validation.
+- Optimistic concurrency and transactional locking.
+- Atomic approval decisions and audit event persistence.
+- Organization-scoped audit event queries.
+- Audit filters by actor, resource, action, outcome, and date.
+- Sensitive metadata sanitization.
+- PostgreSQL triggers protecting published versions,
+  approval decisions, and audit events.
+- Audit integration with workflows, approvals, tasks,
+  and organization membership changes.
+
+### Stage 6 — Asynchronous Processing and Integrations
+
+- Celery workers running independently from FastAPI.
+- Redis-backed task broker and result backend.
+- Dedicated queues for notifications, exports, reminders,
+  outbox processing, and future AI indexing.
+- Persistent background job tracking in PostgreSQL.
+- Job validation, execution limits, retries, and error tracking.
+- Transactional outbox for reliable event publication.
+- Idempotent event consumers.
+- Localized transactional email templates in Spanish and English.
+- SMTP integration with environment-managed credentials.
+- Identity email delivery for verification and password recovery.
+- Organization invitation email delivery.
+- Task assignment and approval decision notifications.
+- Persistent email delivery tracking.
+- Background CSV and XLSX exports.
+- Organization-scoped export authorization.
+- Private temporary file storage with expiration.
+- Scheduled task deadline reminders.
+- Periodic cleanup of expired export files.
 
 ## Local development
 
@@ -243,11 +433,34 @@ uv run python -m app.modules.authorization.seed_cli
 The seed operation is idempotent. It creates missing permissions and role
 assignments without replacing existing organization data.
 
-### 7. Run the API
+# Apply database migrations.
+cd backend
+uv run alembic upgrade head
 
-```bash
+# Seed RBAC permissions.
+uv run python -m app.modules.authorization.seed_cli
+
+# Start the API.
 uv run uvicorn app.main:app --reload
-```
+
+# Start general workers in another terminal.
+uv run celery -A app.workers.celery_app:celery_app worker \
+    --loglevel=INFO \
+    --queues=default,notifications,outbox,reminders
+
+# Start export workers.
+uv run celery -A app.workers.celery_app:celery_app worker \
+    --loglevel=INFO \
+    --queues=exports
+
+# Start AI worker.
+uv run celery -A app.workers.celery_app:celery_app worker \
+    --loglevel=INFO \
+    --queues=ai
+
+# Start Celery Beat.
+uv run celery -A app.workers.celery_app:celery_app beat \
+    --loglevel=INFO
 
 The API is available at:
 
@@ -339,6 +552,28 @@ and migrations.
 - CSV exports require explicit permissions and enforce a maximum row count.
 - CSV cells beginning with spreadsheet formula operators are neutralized.
 - Public demos must use synthetic data.
+- Task creators and assignees must belong to the active organization.
+- Task assignment requires an active membership.
+- Member and manager task operations have different authorization rules.
+- Task transitions are validated by the backend.
+- Completion requires an explicit completion note.
+- Reopening and cancellation require additional permissions.
+- Task updates use optimistic concurrency to prevent lost updates.
+- Comments and history are organization-scoped.
+- History records are created in the same transaction as relevant changes.
+- Workflow definitions are organization-scoped.
+- Published workflow versions cannot be modified or deleted.
+- Approval requests reference immutable workflow versions.
+- Approvers must have active organization memberships.
+- Only the assigned approver can decide the active step.
+- Approval execution is sequential.
+- Duplicate decisions are prevented by application rules
+  and database constraints.
+- Approval requests use optimistic concurrency.
+- Approval decisions and audit events are append-only.
+- Audit metadata is sanitized before persistence.
+- Audit queries always enforce organization isolation.
+- PostgreSQL triggers reject historical record mutations.
 
 Never commit `.env`, credentials, API keys, certificates, production data, or
 virtual environments.
@@ -353,6 +588,9 @@ virtual environments.
 - [`docs/stage1.md`](docs/stage1.md)
 - [`docs/stage2.md`](docs/stage2.md)
 - [`docs/stage3.md`](docs/stage3.md)
+- [`docs/stage4.md`](docs/stage4.md)
+- [`docs/stage5.md`](docs/stage5.md)
+- [Stage 6 — Asynchronous Processing and Integrations](docs/stage6.md)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## Roadmap and project status
@@ -373,8 +611,10 @@ The product roadmap contains nine stages:
 |---|---|
 | 1. Foundations and architecture | Implemented |
 | 2. Identity, organizations, and security | Implemented |
-| 3. CRM and commercial model | Code and tests added; environment verification required |
-| 4–9 | Planned |
+| 3. CRM and commercial model | Implemented; verification documented |
+| 4. Task management and business rules | Implemented; verification documented |
+| 5. Workflows, approvals, and audit | Implementation added; verification pending |
+| 6–9 | Planned |
 
 ## License
 

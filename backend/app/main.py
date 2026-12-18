@@ -1,6 +1,7 @@
 """FastAPI application entry point."""
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -28,6 +29,29 @@ register_exception_handlers(app)
 app.include_router(
     api_router,
     prefix=settings.api_v1_prefix,
+)
+
+# Allow the configured frontend origin to access the API.
+# Authentication is performed through Bearer tokens, not cookies.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.frontend_url],
+    allow_credentials=False,
+    allow_methods=[
+        "GET",
+        "POST",
+        "PATCH",
+        "PUT",
+        "DELETE",
+        "OPTIONS",
+    ],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept-Language",
+        "X-Organization-ID",
+        "Idempotency-Key",
+    ],
 )
 
 

@@ -71,3 +71,56 @@ class MembershipRoleUpdate(BaseModel):
     """Change the role assigned to an organization member."""
 
     role_id: uuid.UUID
+
+
+class OrganizationRoleResponse(BaseModel):
+    """Public information about an organization role."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    code: str
+    name: str
+
+
+class MemberUserResponse(BaseModel):
+    """Minimal public information about an organization member."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    email: str
+    full_name: str
+
+
+class OrganizationMemberResponse(BaseModel):
+    """Organization member with its public user and role information."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    user_id: uuid.UUID
+    status: Literal["PENDING", "ACTIVE", "SUSPENDED"]
+    created_at: datetime
+    user: MemberUserResponse
+    role: OrganizationRoleResponse
+
+
+class CurrentOrganizationContextResponse(BaseModel):
+    """Effective organization context for the authenticated frontend."""
+
+    organization: OrganizationResponse
+    membership: MembershipResponse
+    role_code: str
+    role_name: str
+    permissions: list[str]
+
+
+class OrganizationRoleOption(BaseModel):
+    """Role available for organization invitations or assignment."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    code: str
+    name: str

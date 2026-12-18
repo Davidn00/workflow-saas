@@ -364,11 +364,11 @@ transaction rollback, and tenant isolation using PostgreSQL.
 - [x] Bounded CSV exports and formula neutralization implemented.
 - [x] API tests added for CRM behavior and cross-tenant access.
 - [x] Root README, Stage 1 documentation, and Stage 3 documentation updated.
-- [ ] Apply migration against the developer's PostgreSQL database.
-- [ ] Run the complete test suite with the project's locked dependencies.
-- [ ] Run Ruff and mypy without errors.
-- [ ] Verify tenant constraints and export behavior against PostgreSQL.
-- [ ] Confirm the final migration revision and commit the completed stage.
+- [x] Apply migration against the developer's PostgreSQL database.
+- [x] Run the complete test suite with the project's locked dependencies.
+- [x] Run Ruff and mypy without errors.
+- [x] Verify tenant constraints and export behavior against PostgreSQL.
+- [x] Confirm the final migration revision and commit the completed stage.
 
 **Closure rule:** Stage 3 is implementation-complete but is not considered
 fully verified until all unchecked verification items above pass.

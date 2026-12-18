@@ -1,18 +1,25 @@
-
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-function App() {
-  return (
-    <main>
-      <h1>WorkFlow SaaS</h1>
-      <p>Frontend foundation initialized.</p>
-    </main>
-  );
+// Import global Tailwind 4 and shadcn/ui styles.
+import "@/index.css";
+
+// Initialize translations before rendering React.
+import "@/i18n";
+
+import { AppProviders } from "@/app/providers/AppProviders";
+import { AppRouter } from "@/app/router/AppRouter";
+
+const rootElement = document.getElementById("root");
+
+if (!rootElement) {
+  throw new Error("Root element was not found.");
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <App />
+    <AppProviders>
+      <AppRouter />
+    </AppProviders>
   </React.StrictMode>,
 );

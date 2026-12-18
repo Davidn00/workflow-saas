@@ -3,6 +3,7 @@
 .env
 .env.*
 !.env.example
+!**/.env.example
 
 # Python
 __pycache__/
@@ -63,3 +64,13 @@ WorkFlow_SaaS_Documentacion.docx
 .temp/
 .cache/
 
+# Generated exports and temporary files
+backend/storage/
+storage/exports/
+
+# Celery runtime files
+celerybeat-schedule
+celerybeat.pid
+
+# Local exports and generated storage.
+storage/

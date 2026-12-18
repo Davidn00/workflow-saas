@@ -19,3 +19,6 @@ class UserPreferenceResponse(BaseModel):
 
     locale: Literal["es", "en"]
     theme: Literal["light", "dark", "system"]
+
+    # Indicates whether the user already had a saved preference.
+    is_initialized: bool = True

@@ -102,11 +102,15 @@ class OrganizationService:
 
         raw_token = generate_opaque_token()
 
+        # Encrypt the raw token for secure persistence.
+        encrypted_token = encrypt_email_token(raw_token)
+
         invitation = OrganizationInvitation(
             organization_id=organization_id,
             email=normalized_email,
             role_id=role_id,
             token_hash=hash_token(raw_token),
+            encrypted_token=encrypted_token,
             invited_by_user_id=invited_by_user_id,
             expires_at=datetime.now(UTC)
             + timedelta(days=settings.organization_invitation_expire_days),
@@ -121,7 +125,7 @@ class OrganizationService:
                     user_id=existing_user.id if existing_user is not None else None,
                     recipient=normalized_email,
                     purpose="organization_invitation",
-                    encrypted_token=encrypt_email_token(raw_token),
+                    encrypted_token=encrypted_token,
                     expires_at=invitation.expires_at,
                 )
             )

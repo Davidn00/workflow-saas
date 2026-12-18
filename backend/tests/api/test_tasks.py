@@ -4,6 +4,9 @@ import uuid
 
 from sqlalchemy import select
 
+from app.modules.authorization.models import Role
+from app.modules.identity.models import User
+from app.modules.organizations.models import Membership
 from app.modules.tasks.models import TaskHistory
 
 
@@ -308,3 +311,78 @@ def test_unauthenticated_task_access_is_rejected(client):
     response = client.get("/api/v1/tasks/mine")
 
     assert response.status_code == 401
+
+
+def test_task_can_be_reassigned_to_active_member(client, db_session):
+    """An authorized manager can reassign a task to an active member."""
+
+    owner_headers = create_workspace(
+        client,
+        "task-reassign-owner@example.com",
+    )
+
+    organization_id = owner_headers["X-Organization-ID"]
+
+    # Register the target user.
+    registration = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "task-assignee@example.com",
+            "password": "SecurePassword123!",
+            "full_name": "Task Assignee",
+        },
+    )
+
+    assert registration.status_code == 201
+
+    assignee = db_session.scalar(
+        select(User).where(
+            User.email == "task-assignee@example.com",
+        )
+    )
+
+    assert assignee is not None
+
+    # Retrieve the built-in MEMBER role.
+    member_role = db_session.scalar(
+        select(Role).where(
+            Role.code == "MEMBER",
+            Role.organization_id.is_(None),
+            Role.is_system.is_(True),
+        )
+    )
+
+    assert member_role is not None
+
+    # Create an active membership in the same organization.
+    membership = Membership(
+        organization_id=uuid.UUID(organization_id),
+        user_id=assignee.id,
+        role_id=member_role.id,
+        status="ACTIVE",
+    )
+
+    db_session.add(membership)
+    db_session.commit()
+
+    task = create_task(
+        client,
+        owner_headers,
+    ).json()
+
+    response = client.post(
+        f"/api/v1/tasks/{task['id']}/assign",
+        headers=owner_headers,
+        json={
+            "assigned_to_user_id": str(assignee.id),
+            "expected_version": task["version"],
+        },
+    )
+
+    assert response.status_code == 200
+
+    updated_task = response.json()
+
+    assert updated_task["assigned_to_user_id"] == str(assignee.id)
+
+    assert updated_task["version"] > task["version"]
