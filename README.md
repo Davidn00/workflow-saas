@@ -379,6 +379,103 @@ frontend/
 - Scheduled task deadline reminders.
 - Periodic cleanup of expired export files.
 
+
+## Stage 8 — Intelligent AI Assistants
+
+WorkFlow SaaS includes an AI architecture designed around
+security, verifiability and controlled execution.
+
+### LLM Gateway
+
+- Provider-independent LLM client.
+- Local Ollama inference.
+- Deterministic mock provider for tests.
+- Versioned Spanish and English prompts.
+- Structured Pydantic outputs.
+- Token and request limits.
+- Usage telemetry and organization quotas.
+
+### RAG
+
+- PostgreSQL with pgvector.
+- Asynchronous Celery indexing.
+- Customer and CRM knowledge retrieval.
+- Task and comment indexing.
+- Hybrid vector and text retrieval.
+- Organization-scoped retrieval.
+- Permission-aware citations.
+- Persistent conversations and messages.
+
+### AI Agents
+
+- CRM Copilot.
+- Task Assistant.
+- Approvals Assistant.
+- Pydantic-validated tools.
+- Existing domain-service integration.
+- Bounded tool execution.
+- Human-confirmed action proposals.
+- Idempotent execution and audit events.
+
+### Security
+
+- Organization isolation.
+- Resource-level authorization.
+- Prompt injection defenses.
+- Source citation validation.
+- No model-generated SQL.
+- No autonomous write operations.
+- No autonomous approval decisions.
+
+### Frontend
+
+- React conversational interface.
+- SSE streaming.
+- Cancellation.
+- Source citations.
+- Proposal previews.
+- User feedback.
+- Spanish and English translations.
+- Light, dark and system themes.
+
+### Evaluation and observability
+
+- RAG evaluation datasets.
+- Citation validation tests.
+- Prompt injection tests.
+- Tenant isolation tests.
+- Tool authorization tests.
+- AI usage and latency monitoring.
+
+### Local AI setup
+
+Start PostgreSQL, Redis and Ollama:
+
+```bash
+docker compose up -d postgres redis ollama
+```
+
+Download the chat and embedding models:
+
+```bash
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose exec ollama ollama pull nomic-embed-text
+```
+
+Apply database migrations:
+
+```bash
+cd backend
+uv run alembic upgrade head
+```
+
+Start the API and dedicated AI worker using the
+existing Celery configuration.
+
+See `docs/ai/` for architecture, security, evaluation,
+operations and known limitations.
+
+
 ## Local development
 
 ### Prerequisites

@@ -24,6 +24,10 @@ export function setActiveOrganizationId(
   activeOrganizationId = organizationId;
 }
 
+export function getActiveOrganizationId(): string | null {
+  return activeOrganizationId;
+}
+
 // Locale configuration.
 const storedLocale =
   typeof localStorage !== "undefined"

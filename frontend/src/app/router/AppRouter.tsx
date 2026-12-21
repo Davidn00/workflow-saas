@@ -28,6 +28,9 @@ import { ApprovalsPage } from "@/features/approvals/ApprovalsPage";
 
 import { MembersPage } from "@/features/members/MembersPage";
 import { AuditPage } from "@/features/audit/AuditPage";
+
+import { AssistantPage } from "@/features/assistants/AssistantPage";
+
 import {
   ForbiddenPage,
   NotFoundPage,
@@ -66,6 +69,14 @@ export function AppRouter() {
             and a validated organization context. */}
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>
+            <Route
+              path="/assistant"
+              element={
+                <ProtectedRoute permission="assistant:use" />
+              }
+            >
+              <Route index element={<AssistantPage />} />
+            </Route>
             <Route
               path="/dashboard"
               element={

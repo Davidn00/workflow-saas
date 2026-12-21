@@ -6,6 +6,19 @@ are registered in Base.metadata before migration autogeneration.
 
 from app.db.session import Base
 
+# AI: knowledge base, conversations, usage/quotas and action proposals.
+# NUEVO: AIActionProposal (tabla ai_action_proposals). El nombre debe
+# coincidir exactamente con la clase definida en models.py.
+from app.modules.assistants.models import (
+    AIActionProposal,
+    AIConversation,
+    AIMessage,
+    AIOrganizationQuota,
+    AIUsageLog,
+    KnowledgeChunk,
+    KnowledgeDocument,
+)
+
 # Immutable audit events.
 from app.modules.audit.models import AuditEvent
 
@@ -44,8 +57,7 @@ from app.modules.organizations.models import (
     OrganizationInvitation,
 )
 
-# Stage 6: asynchronous jobs.
-# Stage 6: transactional outbox.
+# Transactional outbox.
 from app.modules.outbox.models import (
     OutboxEvent,
     ProcessedEvent,
@@ -66,44 +78,52 @@ from app.modules.workflows.models import (
     WorkflowVersion,
 )
 
-# Notifications.
-
-# Exports.
-
 # Keep explicit exports for predictable imports.
 __all__ = [
     "Base",
+    # Identity.
     "User",
     "AuthSession",
     "OneTimeToken",
     "UserPreference",
+    "RefreshTokenHistory",
+    "IdentityEmailOutbox",
+    # Organizations.
     "Organization",
     "Membership",
     "OrganizationInvitation",
+    # Authorization.
     "Role",
     "Permission",
     "RolePermission",
-    "RefreshTokenHistory",
-    "IdentityEmailOutbox",
+    # CRM.
     "Customer",
     "Contact",
     "CustomerNote",
     "Deal",
+    # Tasks.
     "Task",
     "TaskComment",
     "TaskHistory",
+    # Workflows.
     "Workflow",
     "WorkflowVersion",
     "ApprovalRequest",
     "ApprovalStep",
     "ApprovalDecision",
+    # Audit, jobs, notifications, exports, outbox.
     "AuditEvent",
     "BackgroundJob",
     "EmailDelivery",
     "ExportArtifact",
-    "BackgroundJob",
     "OutboxEvent",
     "ProcessedEvent",
-    "EmailDelivery",
-    "ExportArtifact",
+    # AI.
+    "AIActionProposal",
+    "AIConversation",
+    "AIMessage",
+    "AIOrganizationQuota",
+    "AIUsageLog",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
 ]

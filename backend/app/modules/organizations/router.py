@@ -265,12 +265,8 @@ def get_current_organization_context(
     permissions = list(db.scalars(permission_statement).all())
 
     return CurrentOrganizationContextResponse(
-        organization=OrganizationResponse.model_validate(
-            context.organization
-        ),
-        membership=MembershipResponse.model_validate(
-            context.membership
-        ),
+        organization=OrganizationResponse.model_validate(context.organization),
+        membership=MembershipResponse.model_validate(context.membership),
         role_code=role.code,
         role_name=role.name,
         permissions=permissions,

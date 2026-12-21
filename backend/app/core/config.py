@@ -101,6 +101,85 @@ class Settings(BaseSettings):
     # Maximum number of rows retrieved per database batch.
     export_batch_size: int = 1_000
 
+    # ========================================================
+    # Stage 8: AI configuration
+    # ========================================================
+
+    # The provider is selected on the server.
+    # Never allow the frontend to choose a provider or model.
+    ai_provider: Literal["ollama", "mock"] = "ollama"
+
+    # Ollama runs locally and exposes an HTTP API.
+    ai_ollama_base_url: str = "http://localhost:11434"
+    ai_chat_model: str = "qwen2.5:3b"
+    ai_embedding_model: str = "nomic-embed-text"
+
+    # Connection and generation timeouts.
+    ai_connect_timeout_seconds: int = 5
+    ai_read_timeout_seconds: int = 90
+    ai_total_timeout_seconds: int = 120
+
+    # Retry only transient provider failures.
+    ai_max_retries: int = 2
+    ai_retry_base_delay_seconds: float = 0.5
+    ai_retry_max_delay_seconds: float = 3.0
+
+    # Protect the application against unexpectedly large prompts.
+    ai_max_input_characters: int = 12_000
+    ai_max_input_tokens: int = 4_000
+    ai_max_output_tokens: int = 1_000
+    ai_max_context_chunks: int = 6
+    ai_max_conversation_messages: int = 20
+
+    # Organization usage limits.
+    ai_default_monthly_token_quota: int = 100_000
+    ai_default_monthly_request_quota: int = 500
+
+    # Local inference has no external per-token provider charge.
+    # This value can be configured for infrastructure cost estimation.
+    ai_local_cost_per_1k_tokens: float = 0.0
+
+    # Conversation retention in days.
+    ai_conversation_retention_days: int = 90
+
+    # Agent execution limits.
+    ai_agent_max_steps: int = 5
+    ai_agent_max_tool_calls: int = 5
+    ai_agent_timeout_seconds: int = 60
+
+    # Prompt injection protection.
+    ai_max_source_content_characters: int = 4_000
+
+    # ========================================================
+    # Stage 8: RAG configuration
+    # ========================================================
+
+    # The embedding dimension must match the configured Ollama model.
+    ai_embedding_dimensions: int = 768
+
+    # Maximum text size per indexed chunk.
+    ai_chunk_size: int = 1200
+    ai_chunk_overlap: int = 180
+
+    # Number of candidates retrieved from each search strategy.
+    ai_vector_candidates: int = 20
+    ai_text_candidates: int = 20
+
+    # Final context size.
+    ai_max_retrieval_results: int = 6
+
+    # Minimum relevance score required for a citation.
+    ai_min_relevance_score: float = 0.35
+
+    # Conversation and message retention.
+    ai_max_conversation_title_length: int = 150
+
+    # Agent and proposal lifecycle.
+    ai_action_proposal_expiration_minutes: int = 15
+
+    # Prevent large source documents from being indexed.
+    ai_max_indexed_document_characters: int = 100_000
+
     frontend_url: str = "http://localhost:5173"
 
     default_locale: Literal["en", "es"] = "en"
@@ -195,6 +274,66 @@ class Settings(BaseSettings):
 
             if self.debug:
                 raise ValueError("DEBUG must be disabled outside development.")
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_ai_configuration(self) -> "Settings":
+        """Validate AI limits before the application starts."""
+
+        positive_limits = {
+            "AI_CONNECT_TIMEOUT_SECONDS": self.ai_connect_timeout_seconds,
+            "AI_READ_TIMEOUT_SECONDS": self.ai_read_timeout_seconds,
+            "AI_TOTAL_TIMEOUT_SECONDS": self.ai_total_timeout_seconds,
+            "AI_MAX_INPUT_CHARACTERS": self.ai_max_input_characters,
+            "AI_MAX_INPUT_TOKENS": self.ai_max_input_tokens,
+            "AI_MAX_OUTPUT_TOKENS": self.ai_max_output_tokens,
+            "AI_DEFAULT_MONTHLY_TOKEN_QUOTA": (self.ai_default_monthly_token_quota),
+            "AI_DEFAULT_MONTHLY_REQUEST_QUOTA": (self.ai_default_monthly_request_quota),
+            "AI_AGENT_MAX_STEPS": self.ai_agent_max_steps,
+            "AI_AGENT_MAX_TOOL_CALLS": self.ai_agent_max_tool_calls,
+        }
+
+        for name, value in positive_limits.items():
+            if value < 1:
+                raise ValueError(f"{name} must be greater than zero.")
+
+        if self.ai_max_retries < 0 or self.ai_max_retries > 5:
+            raise ValueError("AI_MAX_RETRIES must be between 0 and 5.")
+
+        if self.ai_max_input_tokens > 32_000:
+            raise ValueError("AI_MAX_INPUT_TOKENS cannot exceed 32000.")
+
+        if self.ai_max_output_tokens > 8_000:
+            raise ValueError("AI_MAX_OUTPUT_TOKENS cannot exceed 8000.")
+
+        if self.ai_local_cost_per_1k_tokens < 0:
+            raise ValueError("AI_LOCAL_COST_PER_1K_TOKENS cannot be negative.")
+
+        if self.ai_provider == "ollama":
+            if not self.ai_ollama_base_url.startswith(("http://", "https://")):
+                raise ValueError("AI_OLLAMA_BASE_URL must be a valid HTTP URL.")
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_rag_configuration(self) -> "Settings":
+        """Validate vector search and document indexing limits."""
+
+        if self.ai_embedding_dimensions != 768:
+            raise ValueError("The configured nomic-embed-text model requires 768 dimensions.")
+
+        if self.ai_chunk_size <= self.ai_chunk_overlap:
+            raise ValueError("AI_CHUNK_SIZE must exceed AI_CHUNK_OVERLAP.")
+
+        if self.ai_chunk_overlap < 0:
+            raise ValueError("AI_CHUNK_OVERLAP cannot be negative.")
+
+        if not 0 <= self.ai_min_relevance_score <= 1:
+            raise ValueError("AI_MIN_RELEVANCE_SCORE must be between 0 and 1.")
+
+        if self.ai_max_retrieval_results < 1:
+            raise ValueError("AI_MAX_RETRIEVAL_RESULTS must be positive.")
 
         return self
 

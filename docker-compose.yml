@@ -1,7 +1,6 @@
-
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     container_name: workflow-saas-postgres
     restart: unless-stopped
     environment:
@@ -9,6 +8,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-workflow_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
+      # Host:contenedor. Desde tu PC (alembic, psql local) el puerto es 5430;
+      # desde otros contenedores del compose es postgres:5432.
       - "5430:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -51,6 +52,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       EXPORT_DIRECTORY: /app/storage/exports
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_OLLAMA_BASE_URL: http://ollama:11434
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen2.5:3b}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
     ports:
       - "8000:8000"
     volumes:
@@ -59,6 +64,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      ollama:
         condition: service_healthy
 
   worker:
@@ -128,10 +135,16 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_OLLAMA_BASE_URL: http://ollama:11434
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen2.5:3b}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      ollama:
         condition: service_healthy
 
   beat:
@@ -155,7 +168,26 @@ services:
       redis:
         condition: service_healthy
 
+  # ========================================================
+  # Stage 8: Local AI inference
+  # ========================================================
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: workflow-saas-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
 volumes:
   postgres_data:
   redis_data:
   export_data:
+  ollama_data:

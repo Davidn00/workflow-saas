@@ -21,6 +21,7 @@ celery_app = Celery(
         "app.modules.outbox.tasks",
         "app.modules.notifications.tasks",
         "app.modules.exports.tasks",
+        "app.modules.assistants.tasks",
     ],
 )
 
@@ -94,6 +95,9 @@ celery_app.conf.update(
         },
         # Future AI indexing must never consume normal worker capacity.
         "app.modules.jobs.tasks.index_ai_document": {
+            "queue": "ai",
+        },
+        "app.modules.assistants.tasks.index_knowledge_source": {
             "queue": "ai",
         },
     },

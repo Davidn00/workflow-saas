@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 
 import { useOrganization } from "@/providers/OrganizationProvider";
 
+import { Bot } from "lucide-react";
+
 const navigation = [
   {
     path: "/dashboard",
@@ -55,6 +57,12 @@ const navigation = [
     key: "audit",
     icon: ShieldCheck,
     permission: "audit:read",
+  },
+  {
+    path: "/assistant",
+    key: "assistant",
+    icon: Bot,
+    permission: "assistant:use",
   },
 ];
 

@@ -60,6 +60,10 @@ PERMISSIONS: dict[str, str] = {
     "audit:read": "View organization audit events.",
     # Background operations and exports.
     "task:export": "Request and download organization task exports.",
+    # AI assistants.
+    "assistant:use": "Use organization AI assistants.",
+    "assistant:feedback:create": "Submit AI response feedback.",
+    "assistant:proposal:confirm": "Confirm AI-proposed business actions.",
 }
 
 # The role names and their permissions are deliberately centralized.
@@ -109,6 +113,9 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "approval:cancel",
         "audit:read",
         "task:export",
+        "assistant:use",
+        "assistant:feedback:create",
+        "assistant:proposal:confirm",
     },
     "MEMBER": {
         "organization:read",
@@ -136,6 +143,9 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "approval:read",
         "approval:decide",
         "approval:cancel",
+        "assistant:use",
+        "assistant:feedback:create",
+        "assistant:proposal:confirm",
     },
     "VIEWER": {
         "organization:read",
@@ -148,5 +158,7 @@ ROLE_PERMISSIONS: Mapping[str, set[str]] = {
         "task:history:read",
         "workflow:read",
         "approval:read",
+        "assistant:use",
+        "assistant:feedback:create",
     },
 }
