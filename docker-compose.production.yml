@@ -1,0 +1,184 @@
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+
+    env_file:
+      - .env.production
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+    env_file:
+      - .env.production
+
+    command:
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - internal
+
+  api:
+    image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+    env_file:
+      - .env.production
+
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      EXPORT_DIRECTORY: /app/storage/exports
+
+    expose:
+      - "8000"
+
+    volumes:
+      - export_data:/app/storage/exports
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    networks:
+      - internal
+
+  worker:
+    image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+    env_file:
+      - .env.production
+
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=1
+      - --queues=default,notifications,outbox,reminders,exports
+
+    volumes:
+      - export_data:/app/storage/exports
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  beat:
+    image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+    env_file:
+      - .env.production
+
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - beat
+      - --loglevel=INFO
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  frontend:
+    image: ghcr.io/davidn00/workflow-saas-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+    expose:
+      - "8080"
+
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  export_data:
+  caddy_data:
+  caddy_config:
