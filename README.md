@@ -566,6 +566,88 @@ The API is available at:
 - ReDoc: <http://127.0.0.1:8000/redoc>
 - OpenAPI: <http://127.0.0.1:8000/openapi.json>
 
+
+## Production initialization and deployment
+
+The production Docker Compose configuration includes a dedicated
+`db-init` service responsible for preparing the database before
+the application starts.
+
+This service performs two operations:
+
+1. Applies all pending Alembic migrations.
+2. Initializes the built-in RBAC roles and permissions.
+
+The initialization runs before the API and background workers.
+
+### Deploy or update the application
+
+Pull the production images:
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f docker-compose.production.yml \
+  pull
+```
+
+Start the production services:
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f docker-compose.production.yml \
+  up -d
+```
+
+### Verify database initialization
+
+Check the initialization logs:
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f docker-compose.production.yml \
+  logs db-init
+```
+
+Check the running services:
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f docker-compose.production.yml \
+  ps
+```
+
+The `db-init` container should finish successfully
+(exit code 0).
+
+### Manually rerun initialization
+
+If necessary, database initialization can be executed again:
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f docker-compose.production.yml \
+  run --rm db-init
+```
+
+Both operations are designed to be safe to repeat:
+Alembic applies only pending migrations, and the authorization
+seed creates missing records without deleting organization data.
+
+### Production database safety
+
+Before applying migrations to an existing production database,
+create a database backup.
+
+Never execute database migrations concurrently from multiple
+API instances. The dedicated `db-init` service is responsible
+for this operation.
+
+
 ## API documentation
 
 All endpoints are versioned under `/api/v1`.

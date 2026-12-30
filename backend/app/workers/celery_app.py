@@ -8,6 +8,8 @@ from celery import Celery
 from celery.signals import worker_process_init
 from kombu import Exchange, Queue
 
+# Register all SQLAlchemy models before Celery tasks use the ORM.
+import app.db.base  # noqa: F401
 from app.core.config import get_settings
 
 settings = get_settings()

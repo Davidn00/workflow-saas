@@ -4,36 +4,82 @@ name: WorkFlow SaaS CI
 on:
   push:
     branches:
-      - main
       - "feat/**"
       - "fix/**"
   pull_request:
     branches:
       - main
+  # Permite que deploy.yml ejecute estas validaciones antes de desplegar.
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: workflow-ci-${{ github.ref }}
+  # Solo se cancelan ejecuciones antiguas de PR, nunca las previas a un despliegue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
-    name: Backend quality checks
+    name: Backend quality and integration tests
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: workflow_saas_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d workflow_saas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     defaults:
       run:
         working-directory: backend
 
+    env:
+      ENVIRONMENT: testing
+      DEBUG: "true"
+
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/workflow_saas_test
+
+      REDIS_URL: redis://localhost:6379/15
+      CELERY_BROKER_URL: redis://localhost:6379/14
+      CELERY_RESULT_BACKEND: redis://localhost:6379/13
+
+      JWT_SECRET_KEY: 1234567890123456789012345678901234567890123456789012345678901234
+
+      AI_PROVIDER: mock
+      FRONTEND_URL: http://localhost:5173
+
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - name: Set up Python
+      - name: Install Python
         run: uv python install 3.12
 
       - name: Install dependencies
@@ -42,14 +88,37 @@ jobs:
       - name: Run Ruff
         run: uv run ruff check .
 
+      # Clave Fernet desechable, solo para las pruebas.
+      - name: Generate test email encryption key
+        run: |
+          KEY=$(uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          echo "EMAIL_TOKEN_ENCRYPTION_KEY=$KEY" >> "$GITHUB_ENV"
+
       - name: Check formatting
         run: uv run ruff format --check .
 
       - name: Run mypy
         run: uv run mypy app
 
-      - name: Run tests
-        run: uv run pytest -q
+      - name: Apply database migrations
+        run: uv run alembic upgrade head
+
+      - name: Seed authorization catalog
+        run: uv run python -m app.modules.authorization.seed_cli
+
+      - name: Run test suite
+        run: uv run pytest -q --cov=app --cov-report=term-missing --cov-report=xml
+
+      - name: Audit Python dependencies
+        run: uv run pip-audit
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend quality checks
@@ -60,11 +129,11 @@ jobs:
         working-directory: frontend
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -73,8 +142,73 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run Oxlint
+        run: npm run lint
+
       - name: Check TypeScript
         run: npm run typecheck
 
-      - name: Build frontend
+      - name: Run Vitest
+        run: npm run test
+
+      - name: Validate translations
+        run: npm run i18n:check
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
+      - name: Build production frontend
         run: npm run build
+
+  security:
+    name: Repository security scan
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Scan dependencies and filesystem
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  build:
+    name: Build production images
+    # En main las imágenes las construye deploy.yml.
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs:
+      - backend
+      - frontend
+      - security
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build backend image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./backend
+          push: false
+          tags: workflow-saas-backend:${{ github.sha }}
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./frontend
+          push: false
+          build-args: |
+            VITE_API_URL=/api/v1
+          tags: workflow-saas-frontend:${{ github.sha }}

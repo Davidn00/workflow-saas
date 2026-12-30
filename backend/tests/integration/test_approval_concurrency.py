@@ -49,33 +49,35 @@ def test_concurrent_approval_updates_reject_stale_version(
         bind=db_session.get_bind(),
         class_=Session,
         autoflush=False,
-        expire_on_commit=False,
+        expire_on_commit=False,  # Keeps the loaded version after commit
+        # Each session transaction gets its own savepoint, so commit and
+        # rollback never touch the outer test transaction
+        join_transaction_mode="create_savepoint",
     )
 
     first_session = TestingSession()
     second_session = TestingSession()
 
     try:
-        first = first_session.get(
-            ApprovalRequest,
-            request_id,
-        )
+        first = first_session.get(ApprovalRequest, request_id)
+        # Release this savepoint before the other session opens one
+        first_session.commit()
 
-        second = second_session.get(
-            ApprovalRequest,
-            request_id,
-        )
+        second = second_session.get(ApprovalRequest, request_id)
+        # Same here: savepoints on a shared connection must not overlap
+        second_session.commit()
 
         assert first is not None
         assert second is not None
 
+        # Both objects now hold the same version in memory
         assert first.version == second.version
 
-        # First transaction changes the request.
+        # First writer succeeds and increments the version
         first.description = "Updated by transaction one"
         first_session.commit()
 
-        # Second transaction still has the original version.
+        # Second writer still holds the old version
         second.description = "Updated by transaction two"
 
         with pytest.raises(StaleDataError):
@@ -83,6 +85,10 @@ def test_concurrent_approval_updates_reject_stale_version(
 
         second_session.rollback()
 
+        # The stale write must not have overwritten the first one
+        first_session.refresh(first)
+        assert first.description == "Updated by transaction one"
+
     finally:
-        first_session.close()
         second_session.close()
+        first_session.close()

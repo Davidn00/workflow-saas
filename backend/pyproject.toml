@@ -16,6 +16,11 @@ dependencies = [
     "redis>=8.1.0",
     "sqlalchemy>=2.1.6",
     "jinja2>=3.1,<4.0",
+    "pwdlib[argon2]>=0.2.1",
+    "pyjwt[crypto]>=2.10.1",
+    "cryptography>=44.0.0",
+    "openpyxl>=3.1.5",
+    "prometheus-client>=0.22.0",
 ]
 
 [dependency-groups]
@@ -24,13 +29,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
-    # Stage 2: identity and security.
-    "pwdlib[argon2]>=0.2.1",
-    "PyJWT[crypto]>=2.10.1",
-    "cryptography>=44.0.0",
-    # Stage 6: asynchronous processing and integrations.
-    "jinja2>=3.1.6",
-    "openpyxl>=3.1.5",
+    "pip-audit>=2.9.0",
     "celery-types>=0.26.0",
     "types-openpyxl>=3.1.5.20261204",
 ]

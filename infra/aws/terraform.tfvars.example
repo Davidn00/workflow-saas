@@ -1,0 +1,7 @@
+
+aws_region       = "us-east-1"
+project_name     = "workflow-saas"
+instance_type = "c7i-flex.large"
+root_volume_size = 30
+allowed_cidr     = "0.0.0.0/0"
+environment      = "demo"

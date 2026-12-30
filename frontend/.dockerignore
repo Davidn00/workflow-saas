@@ -1,0 +1,13 @@
+cat > frontend/.dockerignore <<'EOF'
+node_modules
+dist
+.vite
+coverage
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+npm-debug.log*
+Dockerfile*
+EOF

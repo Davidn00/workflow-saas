@@ -1,32 +1,49 @@
+# SOLO DESARROLLO LOCAL. Producción usa docker-compose.production.yml.
+
+# Configuración compartida por todos los servicios Python.
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    ENVIRONMENT: development
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    EXPORT_DIRECTORY: /app/storage/exports
+    AI_OLLAMA_BASE_URL: http://ollama:11434
+  volumes:
+    - export_data:/app/storage/exports
+  depends_on:
+    db-init:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: workflow-saas-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-workflow_saas}
       POSTGRES_USER: ${POSTGRES_USER:-workflow_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      # Host:contenedor. Desde tu PC (alembic, psql local) el puerto es 5430;
-      # desde otros contenedores del compose es postgres:5432.
-      - "5430:5432"
+      - "127.0.0.1:5430:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: workflow-saas-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -35,156 +52,40 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
-    build:
-      context: ./backend
-    container_name: workflow-saas-api
-    restart: unless-stopped
-    command: >
-      uvicorn app.main:app
-      --host 0.0.0.0
-      --port 8000
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      EXPORT_DIRECTORY: /app/storage/exports
-      AI_PROVIDER: ${AI_PROVIDER:-ollama}
-      AI_OLLAMA_BASE_URL: http://ollama:11434
-      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen2.5:3b}
-      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
-    ports:
-      - "8000:8000"
-    volumes:
-      - export_data:/app/storage/exports
+  # Migraciones y permisos antes de arrancar la aplicación.
+  db-init:
+    <<: *backend
+    restart: "no"
+    command: sh -c "alembic upgrade head && python -m app.modules.authorization.seed_cli"
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      ollama:
-        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000"
 
   worker:
-    build:
-      context: ./backend
-    container_name: workflow-saas-worker
-    restart: unless-stopped
-    command: >
-      celery -A app.workers.celery_app:celery_app
-      worker
-      --loglevel=INFO
-      --concurrency=4
-      --queues=default,notifications,outbox,reminders
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      EXPORT_DIRECTORY: /app/storage/exports
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  export-worker:
-    build:
-      context: ./backend
-    container_name: workflow-saas-export-worker
-    restart: unless-stopped
-    command: >
-      celery -A app.workers.celery_app:celery_app
-      worker
-      --loglevel=INFO
-      --concurrency=2
-      --queues=exports
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      EXPORT_DIRECTORY: /app/storage/exports
-    volumes:
-      - export_data:/app/storage/exports
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    <<: *backend
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=2 --queues=default,notifications,outbox,reminders,exports
 
   ai-worker:
-    build:
-      context: ./backend
-    container_name: workflow-saas-ai-worker
-    restart: unless-stopped
-    command: >
-      celery -A app.workers.celery_app:celery_app
-      worker
-      --loglevel=INFO
-      --concurrency=1
-      --queues=ai
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      AI_PROVIDER: ${AI_PROVIDER:-ollama}
-      AI_OLLAMA_BASE_URL: http://ollama:11434
-      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-qwen2.5:3b}
-      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      ollama:
-        condition: service_healthy
+    <<: *backend
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --concurrency=1 --queues=ai
 
   beat:
-    build:
-      context: ./backend
-    container_name: workflow-saas-beat
-    restart: unless-stopped
-    command: >
-      celery -A app.workers.celery_app:celery_app
-      beat
-      --loglevel=INFO
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  # ========================================================
-  # Stage 8: Local AI inference
-  # ========================================================
+    <<: *backend
+    command: celery -A app.workers.celery_app:celery_app beat --loglevel=INFO
 
   ollama:
     image: ollama/ollama:latest
-    container_name: workflow-saas-ollama
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
 
 volumes:
   postgres_data:

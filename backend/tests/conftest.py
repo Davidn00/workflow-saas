@@ -1,55 +1,88 @@
-"""Shared pytest fixtures."""
+"""Shared pytest fixtures using the production PostgreSQL dialect."""
+
+from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from app.db.base import Base
-from app.db.session import get_db
+from app.db.session import engine, get_db
 from app.main import app
 from app.modules.authorization.seed import seed_authorization
 
 
+@pytest.fixture(scope="session", autouse=True)
+def verify_test_database() -> None:
+    """Ensure the test suite uses a migrated PostgreSQL database."""
+
+    if engine.dialect.name != "postgresql":
+        pytest.fail("Tests require PostgreSQL. Set DATABASE_URL to the test database.")
+
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+        # pgvector must be available before testing the AI module.
+        vector_extension = connection.scalar(
+            text(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_extension
+                    WHERE extname = 'vector'
+                )
+                """
+            )
+        )
+
+        if not vector_extension:
+            pytest.fail("The PostgreSQL pgvector extension is not installed.")
+
+
 @pytest.fixture
-def db_session():
-    """Provide an isolated in-memory database for each test."""
+def db_session() -> Generator[Session, None, None]:
+    """Provide a rollback-isolated session for each test."""
 
-    engine = create_engine(
-        "sqlite+pysqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    connection = engine.connect()
+    outer_transaction = connection.begin()
 
-    TestingSessionLocal = sessionmaker(
-        bind=engine,
-        class_=Session,
+    session = Session(
+        bind=connection,
         autoflush=False,
         expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
     )
 
-    Base.metadata.create_all(bind=engine)
-
-    with TestingSessionLocal() as session:
+    try:
+        # Initialize built-in permissions inside the isolated transaction.
         seed_authorization(session)
 
         yield session
 
-    Base.metadata.drop_all(bind=engine)
-    engine.dispose()
+    finally:
+        try:
+            session.close()
+        finally:
+            # Always runs, even if session.close() raises
+            try:
+                if outer_transaction.is_active:
+                    outer_transaction.rollback()  # Discards all test data
+            finally:
+                connection.close()  # Returns the connection to the pool
 
 
 @pytest.fixture
-def client(db_session: Session):
-    """Provide an API client with an isolated database."""
+def client(db_session: Session) -> Generator[TestClient, None, None]:
+    """Provide an API client using the isolated database session."""
 
-    def override_get_db():
+    def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
 
-    with TestClient(app) as test_client:
-        yield test_client
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
 
-    app.dependency_overrides.clear()
+    finally:
+        app.dependency_overrides.clear()

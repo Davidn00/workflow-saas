@@ -1,5 +1,7 @@
-
 services:
+  # ========================================================
+  # Base de datos PostgreSQL con pgvector
+  # ========================================================
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
@@ -8,6 +10,7 @@ services:
       - .env.production
 
     volumes:
+      # Conserva los datos aunque se recree el contenedor
       - postgres_data:/var/lib/postgresql/data
 
     healthcheck:
@@ -21,6 +24,9 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Redis: caché y cola de Celery
+  # ========================================================
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -47,6 +53,42 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Inicialización: migraciones, roles y permisos
+  # ========================================================
+  db-init:
+    image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
+    # Se ejecuta una vez y termina
+    restart: "no"
+
+    env_file:
+      - .env.production
+
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        echo "Applying database migrations..."
+        alembic upgrade head
+        echo "Initializing authorization roles and permissions..."
+        python -m app.modules.authorization.seed_cli
+        echo "Database initialization completed successfully."
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  # ========================================================
+  # API (FastAPI)
+  # ========================================================
   api:
     image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -66,6 +108,9 @@ services:
       - export_data:/app/storage/exports
 
     depends_on:
+      # Arranca solo si la inicialización terminó sin errores
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -85,9 +130,15 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Worker de Celery: tareas en segundo plano
+  # ========================================================
   worker:
     image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+
+    healthcheck:
+      disable: true
 
     env_file:
       - .env.production
@@ -105,6 +156,8 @@ services:
       - export_data:/app/storage/exports
 
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -113,9 +166,48 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Worker de IA: indexación de conocimiento (cola "ai")
+  # ========================================================
+  ai-worker:
+    image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+    healthcheck:
+      disable: true
+
+    env_file:
+      - .env.production
+
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=1
+      - --queues=ai
+
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  # ========================================================
+  # Beat de Celery: tareas programadas
+  # ========================================================
   beat:
     image: ghcr.io/davidn00/workflow-saas-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+
+    healthcheck:
+      disable: true
 
     env_file:
       - .env.production
@@ -128,6 +220,8 @@ services:
       - --loglevel=INFO
 
     depends_on:
+      db-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -136,6 +230,9 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Frontend
+  # ========================================================
   frontend:
     image: ghcr.io/davidn00/workflow-saas-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -146,6 +243,9 @@ services:
     networks:
       - internal
 
+  # ========================================================
+  # Caddy: proxy inverso y HTTPS
+  # ========================================================
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

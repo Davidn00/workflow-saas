@@ -6,6 +6,8 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.observability import request_id_context
+
 
 class JsonFormatter(logging.Formatter):
     """Format log records as JSON objects."""
@@ -18,6 +20,7 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
+            "request_id": request_id_context.get(),
         }
 
         if record.exc_info and record.exc_info[0] is not None:
