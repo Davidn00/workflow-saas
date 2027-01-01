@@ -1,800 +1,510 @@
 # WorkFlow SaaS
 
-Multi-tenant business operations platform for customer relationship management,
-team coordination, and approval workflows.
+Multi-tenant business operations platform for customer relationship management, task coordination, and approval workflows.
 
-> Portfolio project focused on backend engineering, secure multi-tenancy,
-> relational integrity, REST API design, automated testing, and cloud-ready architecture.
+[![Deploy to AWS](https://github.com/Davidn00/workflow-saas/actions/workflows/deploy.yml/badge.svg)](https://github.com/Davidn00/workflow-saas/actions/workflows/deploy.yml)
+[![Repository](https://img.shields.io/badge/GitHub-Davidn00%2Fworkflow--saas-181717?logo=github)](https://github.com/Davidn00/workflow-saas)
 
-## Contents
+**Live demo:** https://workflow-saas.duckdns.org/login  
+**Repository:** https://github.com/Davidn00/workflow-saas
 
-- [Product overview](#product-overview)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Repository structure](#repository-structure)
-- [Implemented capabilities](#implemented-capabilities)
-- [Local development](#local-development)
-- [API documentation](#api-documentation)
-- [Testing and code quality](#testing-and-code-quality)
-- [Security model](#security-model)
-- [Documentation](#documentation)
-- [Roadmap and project status](#roadmap-and-project-status)
+> Portfolio project demonstrating Python backend engineering, secure multi-tenancy, relational integrity, REST API design, asynchronous processing, React/TypeScript integration, automated quality checks, and AWS deployment.
 
 ## Product overview
 
-WorkFlow SaaS gives small businesses a centralized workspace to manage:
+WorkFlow SaaS provides small businesses with a shared workspace to manage:
 
-- Customers, contacts, and internal customer notes.
-- Commercial opportunities and sales pipeline stages.
-- Team members, responsibilities, and tasks.
-- Configurable workflows and approval requests.
-- Audit trails, notifications, and asynchronous operations.
-- Organization-level user preferences.
-- Future AI-assisted retrieval and business operations.
+- Users, organizations, memberships, invitations, roles, and permissions.
+- Customers, contacts, internal notes, and commercial opportunities.
+- Tasks, assignments, comments, deadlines, and operational history.
+- Configurable workflows, sequential approvals, and audit events.
+- Background jobs, transactional outbox processing, notifications, and exports.
+- Spanish/English interface localization and light/dark/system themes.
 
-The product is designed as a **modular monolith**. Business rules remain in
-application services; FastAPI routers are responsible for HTTP contracts and
-dependency wiring.
+The application follows a **modular monolith** architecture. FastAPI routers define HTTP contracts, application services enforce business rules, and PostgreSQL remains the source of truth.
+
+### Current implementation status
+
+The core business platform (identity, organizations, RBAC, CRM, tasks, workflows, approvals, audit, jobs, and exports) is implemented in the repository and deployed.
+
+The AI work in Stage 8 is **partially implemented**: the repository contains LLM abstractions, RAG/indexing services, agent/tool foundations, evaluation tests, and a React assistant interface. However, the backend API router does not currently register assistant endpoints, indexing is not triggered automatically by business-resource changes, and uploaded-document ingestion is not implemented. The assistant UI therefore must not be represented as a fully operational end-to-end production feature yet. See [`docs/stage8.md`](docs/stage8.md).
+
+The production configuration included with the project archive selects `AI_PROVIDER=mock` and `EMAIL_ENABLED=false`. This is a controlled demo configuration: it does not represent a live external LLM provider or active SMTP delivery.
 
 ## Architecture
 
-React + TypeScript
-       |
-       v
-FastAPI API v1
+```text
+Browser
   |
-  ├── Identity
-  ├── Organizations
-  ├── Authorization / RBAC
-  ├── CRM
-  ├── Tasks
-  ├── Workflows / Approvals
-  ├── Audit
-  ├── Notifications
-  ├── Background Jobs
-  └── Exports
-       |
-       ├── PostgreSQL
-       |    ├── Business Data
-       |    ├── Background Jobs
-       |    ├── Transactional Outbox
-       |    ├── Email Deliveries
-       |    └── Export Artifacts
-       |
-       └── Redis / Celery
-            |
-            ├── Default Worker
-            ├── Notification Worker
-            ├── Export Worker
-            ├── Outbox Worker
-            ├── Reminder Worker
-            ├── AI Worker
-            └── Celery Beat
+  | HTTPS
+  v
+Caddy reverse proxy
+  |                         |
+  | /api/*, /docs,           | all other paths
+  | /redoc, /openapi.json    |
+  v                         v
+FastAPI API                Nginx static frontend
+  |
+  +-- Identity and sessions
+  +-- Organizations and memberships
+  +-- Authorization / RBAC
+  +-- CRM
+  +-- Tasks
+  +-- Workflows and approvals
+  +-- Audit
+  +-- Jobs and exports
+  |
+  +-------------------- PostgreSQL 16 + pgvector
+  |
+  +-------------------- Redis 7
+                             |
+                             +-- Celery worker
+                             +-- AI worker (foundation)
+                             +-- Celery Beat
+```
 
-### Multi-tenancy
+### Multi-tenancy and authorization
 
-The MVP uses a shared PostgreSQL database and shared schema. Organization-owned
-records contain `organization_id`. The active organization is selected with
-`X-Organization-ID` and validated against the authenticated user's active
-membership.
+- The application uses a shared PostgreSQL database and schema.
+- Organization-owned records carry an `organization_id`.
+- Protected organization-scoped requests use a bearer token and `X-Organization-ID`.
+- The active organization is validated against the authenticated user's active membership.
+- RBAC permissions are checked server-side.
+- Composite foreign keys and organization-scoped queries protect tenant relationships.
+- User-supplied resource IDs never replace server-side authorization checks.
 
-CRM relationships use composite foreign keys that include `organization_id`.
-This prevents a customer, contact, note, deal, or member reference from
-crossing organization boundaries at the database level.
+### Production topology
+
+The deployed topology uses one AWS EC2 instance running Docker Compose:
+
+- Caddy terminates HTTPS and routes requests.
+- Nginx serves the compiled React application.
+- FastAPI serves the REST API.
+- PostgreSQL with pgvector stores application data.
+- Redis supports Celery queues and results.
+- Separate Celery processes handle general work, AI indexing foundations, and scheduled tasks.
+
+PostgreSQL and Redis are self-hosted on the EC2 instance; the current deployment does not use RDS, ElastiCache, ECS, EKS, an Application Load Balancer, or a NAT Gateway.
 
 ## Technology stack
 
 ### Backend
 
-### Backend
-
 - Python 3.12+
-- FastAPI
-- Pydantic v2
-- SQLAlchemy 2.x
-- PostgreSQL
-- Alembic
-- Redis
-- Celery
-- Celery Beat
-- Jinja2
-- SMTP / TLS
-- OpenPyXL
-- Pytest
-- HTTPX
-- Ruff
-- mypy
-- uv
+- FastAPI and Pydantic v2
+- SQLAlchemy 2.x and Alembic
+- PostgreSQL 16 with pgvector
+- Redis 7 and Celery
+- PyJWT and Argon2 password hashing (`pwdlib`)
+- HTTPX, Jinja2, OpenPyXL
+- Pytest, Ruff, mypy, pip-audit, pytest-cov
+- `uv` for dependency and lockfile management
 
-## Frontend
+### Frontend
 
-The WorkFlow SaaS frontend is a React and TypeScript application
-built with Vite.
-
-### Technology
-
-- React
-- TypeScript
+- React and TypeScript
 - Vite
+- Tailwind CSS 4
 - React Router
-- Tailwind CSS
-- shadcn/ui
 - TanStack Query
 - Axios
-- React Hook Form
-- Zod
-- i18next
+- React Hook Form and Zod
+- i18next / react-i18next
+- Base UI and reusable shadcn-style components
+- Oxlint and Vitest / React Testing Library
 
-### Features
-
-- User authentication.
-- Organization selection.
-- Permission-aware navigation.
-- Customer relationship management.
-- Commercial opportunities.
-- Task management.
-- Approval workflows.
-- Organization administration.
-- Audit visualization.
-- Spanish and English localization.
-- Light, dark and system themes.
-
-### Development
-
-From the repository root:
-
-```bash
-cd frontend
-
-npm install
-
-npm run dev
-
-### Infrastructure
+### Infrastructure and delivery
 
 - Docker and Docker Compose
-- GitHub Actions
-- AWS
+- AWS EC2, IAM, Systems Manager (SSM), and EBS
 - Terraform
+- GitHub Actions
+- GitHub Container Registry (GHCR)
+- GitHub OIDC federation to AWS
+- Caddy for automatic HTTPS
 
-### Planned AI capabilities
+## Implemented capabilities
 
-- LLM provider abstraction.
-- Retrieval-augmented generation using PostgreSQL/pgvector.
-- Tool calling through existing domain services.
-- Human confirmation for write operations.
-- Evaluation datasets, guardrails, and usage observability.
+### Identity, organizations, and security
 
-AI features are roadmap items, not part of the current CRM implementation.
+- User registration, login, access tokens, and rotating refresh sessions.
+- Password recovery and email verification token lifecycle.
+- Argon2id password hashing.
+- Organization creation, membership management, and invitations.
+- Built-in roles and granular permissions.
+- Persistent locale and theme preferences.
+- Active organization context and server-side authorization.
+
+### CRM and commercial pipeline
+
+- Customer creation, retrieval, update, and logical archive.
+- Organization-scoped duplicate prevention.
+- Customer contacts and internal notes.
+- Commercial deals and pipeline transitions.
+- Filtering, pagination, and allowlisted sorting.
+- Currency-aware opportunity metrics.
+- Bounded CSV exports with spreadsheet-formula neutralization.
+
+### Tasks
+
+- Organization-scoped tasks and active-member assignments.
+- Priorities, due dates, status transitions, and completion requirements.
+- Customer and opportunity relationships.
+- Comments and append-only history.
+- Manager/member authorization rules.
+- Optimistic concurrency to prevent lost updates.
+- Personal and team views, filters, and overdue detection.
+
+### Workflows, approvals, and audit
+
+- Configurable organization-scoped workflow definitions.
+- Safe declarative conditions.
+- Immutable published workflow versions.
+- Approval requests instantiated from published snapshots.
+- Sequential approval decisions and expiration/cancellation.
+- Transactional decision handling and concurrency protection.
+- Append-only audit events and sanitized metadata.
+- PostgreSQL protections for historical records.
+
+### Asynchronous processing and exports
+
+- Celery workers separated from the HTTP process.
+- Redis broker and result backend.
+- Persistent background-job tracking.
+- Transactional outbox and idempotent event consumers.
+- Localized email templates (Spanish and English).
+- SMTP integration configurable through environment variables.
+- Background CSV/XLSX exports and temporary private storage.
+- Scheduled task reminders and expired-export cleanup.
+
+### Frontend experience
+
+- Authentication and organization selection.
+- Permission-aware navigation.
+- Dashboard, CRM, tasks, approvals, members, and audit screens.
+- Spanish and English localization.
+- Light, dark, and system themes.
+- Responsive layouts and consistent loading/error/empty states.
+
+### AI foundation — partial
+
+- Provider abstraction with Ollama and deterministic mock clients.
+- Versioned Spanish and English prompts.
+- PostgreSQL/pgvector knowledge models and retrieval/indexing services.
+- Celery indexing task and AI worker queue.
+- RAG chunking, embeddings, hybrid retrieval, and citation components.
+- Agent tool registry, bounded execution foundations, and action-proposal models.
+- Deterministic tests for RAG preprocessing, citations, prompt injection, tenant isolation, and proposal safety.
+
+**Not complete end-to-end:** assistant HTTP endpoints are not registered in `backend/app/api/v1/router.py`; the frontend assistant client calls endpoints that the backend does not currently expose. Automatic indexing hooks for CRM/task changes and private document ingestion are also pending. The public demo configuration uses the mock provider.
 
 ## Repository structure
 
 ```text
 workflow-saas/
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── deploy.yml
 ├── backend/
 │   ├── app/
 │   │   ├── api/v1/
 │   │   ├── core/
 │   │   ├── db/
 │   │   ├── modules/
+│   │   │   ├── assistants/
+│   │   │   ├── audit/
 │   │   │   ├── authorization/
 │   │   │   ├── crm/
+│   │   │   ├── exports/
 │   │   │   ├── identity/
+│   │   │   ├── jobs/
+│   │   │   ├── notifications/
 │   │   │   ├── organizations/
-│   │   │   └── preferences/
-│   │   │   └── crm/
+│   │   │   ├── outbox/
+│   │   │   ├── preferences/
 │   │   │   ├── tasks/
-│   │   │   │   ├── __init__.py
-│   │   │   │   ├── models.py
-│   │   │   │   ├── schemas.py
-│   │   │   │   ├── service.py
-│   │   │   │   └── router.py
-|   │   │   ├── workflows/
-|   │   │   │   ├── __init__.py
-    │   │   │   ├── models.py
-    │   │   │   ├── schemas.py
-    │   │   │   ├── conditions.py
-    │   │   │   ├── service.py
-    │   │   │   ├── approval_service.py
-    │   │   │   ├── router.py
-    │   │   │   └── approval_router.py
-    │   │   │
-    │   │   ├── audit/
-    │   │   │   ├── __init__.py
-    │   │   │   ├── models.py
-    │   │   │   ├── schemas.py
-    │   │   │   ├── service.py
-    │   │   │   └── router.py
-        |   ├── jobs/
-        │   ├── outbox/
-        │   ├── notifications/
-        │   │   └── templates/
-        │   │       ├── es/
-        │   │       └── en/
-        │   └── exports/
-        └── workers/
-          ├── celery_app.py
-          └── beat_schedule.py
-│   │   └── shared/
+│   │   │   └── workflows/
+│   │   ├── shared/
+│   │   └── workers/
 │   ├── migrations/versions/
 │   ├── tests/
 │   │   ├── api/
+│   │   ├── evals/
 │   │   ├── integration/
 │   │   ├── security/
 │   │   └── unit/
-│   └── pyproject.toml
+│   ├── pyproject.toml
+│   └── uv.lock
 ├── frontend/
+│   ├── e2e/                 # Playwright placeholders; not active yet
+│   ├── public/
+│   ├── scripts/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── components/
+│   │   ├── features/
+│   │   ├── hooks/
+│   │   ├── i18n/
+│   │   ├── lib/
+│   │   ├── providers/
+│   │   └── types/
+│   ├── package.json
+│   └── package-lock.json
+├── deploy/
+│   └── deploy.sh
 ├── docs/
 │   ├── adr/
+│   ├── ai/
 │   ├── architecture/
-│   ├── deployment/
 │   ├── security/
-│   ├── stage1.md
-│   ├── stage2.md
-│   └── stage3.md
-├── infra/
-├── .github/workflows/
+│   ├── stage1.md ... stage9.md
+│   └── ...
+├── infra/aws/
+│   ├── main.tf
+│   ├── github_oidc.tf
+│   ├── variables.tf
+│   ├── outputs.tf
+│   └── user_data.sh
+├── Caddyfile
 ├── docker-compose.yml
+├── docker-compose.production.yml
 ├── .env.example
+├── .env.production.example
 ├── CONTRIBUTING.md
-└── README.md
-frontend/
-├── public/
-│   └── theme-init.js
-├── src/
-│   ├── app/
-│   │   ├── providers/
-│   │   ├── router/
-│   │   └── layouts/
-│   ├── components/
-│   │   ├── ui/
-│   │   ├── common/
-│   │   ├── feedback/
-│   │   └── navigation/
-│   ├── features/
-│   │   ├── auth/
-│   │   ├── organizations/
-│   │   ├── dashboard/
-│   │   ├── crm/
-│   │   ├── tasks/
-│   │   ├── approvals/
-│   │   ├── members/
-│   │   └── audit/
-│   ├── hooks/
-│   ├── i18n/
-│   │   ├── locales/
-│   │   │   ├── es/
-│   │   │   └── en/
-│   │   └── index.ts
-│   ├── lib/
-│   │   ├── api/
-│   │   ├── auth/
-│   │   ├── preferences/
-│   │   ├── permissions/
-│   │   └── utils/
-│   ├── providers/
-│   ├── styles/
-│   ├── types/
-│   └── main.tsx
-├── components.json
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
-└── ...
+├── README.md
+└── WorkFlow_SaaS_Documentacion.docx
 ```
-
-## Implemented capabilities
-
-### Stage 1 — Foundations and architecture
-
-- Product requirements and user stories.
-- Modular-monolith architecture decision.
-- Backend and frontend repository layout.
-- Python dependency management and environment configuration.
-- Docker Compose infrastructure.
-- SQLAlchemy session and Alembic migration setup.
-- Versioned FastAPI application.
-- Centralized application errors and health endpoints.
-- CI and code-quality configuration.
-
-### Stage 2 — Identity, organizations, and security
-
-- User registration and authentication.
-- Argon2id password hashing.
-- JWT access tokens and rotating refresh sessions.
-- Refresh-token replay detection and session revocation.
-- Password recovery and email-verification token lifecycle.
-- Persistent locale and theme preferences.
-- Organizations, memberships, and invitations.
-- Built-in roles and granular permissions.
-- Organization context via `X-Organization-ID`.
-- Security tests for unauthorized organization access.
-
-### Stage 3 — CRM and commercial model
-
-- Customer creation, retrieval, update, and logical archive.
-- Case-insensitive duplicate prevention per organization.
-- Customer contacts and internal notes.
-- Commercial deals with an explicit sales pipeline.
-- Organization-scoped filters, pagination, and allowlisted sorting.
-- Currency-aware open and won opportunity metrics.
-- Bounded CSV exports with spreadsheet-formula neutralization.
-- Composite foreign keys for tenant-safe relationships.
-
-### Stage 4 — Task management and business rules
-
-- Organization-scoped task management.
-- Task creators and active-member assignments.
-- Optional customer and commercial opportunity relationships.
-- Task priorities, due dates, and explicit status transitions.
-- Manager/member authorization and resource ownership checks.
-- Completion requirements and controlled reopening.
-- Task comments and append-only application history.
-- Optimistic concurrency using SQLAlchemy version tracking.
-- Personal and team operational views.
-- Priority, assignee, status, and due-date filters.
-- Overdue task detection.
-
-### Stage 5 — Workflows, Approvals, and Audit
-
-- Organization-scoped configurable workflow definitions.
-- Declarative workflow conditions with safe evaluation.
-- Sequential approval steps and assigned approvers.
-- Immutable published workflow versions.
-- New workflow revisions without modifying historical publications.
-- Approval requests instantiated from published snapshots.
-- Approval lifecycle: PENDING, APPROVED, REJECTED, CANCELLED.
-- Approval expiration and cancellation.
-- Individual approval decisions and chronological history.
-- Active membership and assigned-approver validation.
-- Optimistic concurrency and transactional locking.
-- Atomic approval decisions and audit event persistence.
-- Organization-scoped audit event queries.
-- Audit filters by actor, resource, action, outcome, and date.
-- Sensitive metadata sanitization.
-- PostgreSQL triggers protecting published versions,
-  approval decisions, and audit events.
-- Audit integration with workflows, approvals, tasks,
-  and organization membership changes.
-
-### Stage 6 — Asynchronous Processing and Integrations
-
-- Celery workers running independently from FastAPI.
-- Redis-backed task broker and result backend.
-- Dedicated queues for notifications, exports, reminders,
-  outbox processing, and future AI indexing.
-- Persistent background job tracking in PostgreSQL.
-- Job validation, execution limits, retries, and error tracking.
-- Transactional outbox for reliable event publication.
-- Idempotent event consumers.
-- Localized transactional email templates in Spanish and English.
-- SMTP integration with environment-managed credentials.
-- Identity email delivery for verification and password recovery.
-- Organization invitation email delivery.
-- Task assignment and approval decision notifications.
-- Persistent email delivery tracking.
-- Background CSV and XLSX exports.
-- Organization-scoped export authorization.
-- Private temporary file storage with expiration.
-- Scheduled task deadline reminders.
-- Periodic cleanup of expired export files.
-
-
-## Stage 8 — Intelligent AI Assistants
-
-WorkFlow SaaS includes an AI architecture designed around
-security, verifiability and controlled execution.
-
-### LLM Gateway
-
-- Provider-independent LLM client.
-- Local Ollama inference.
-- Deterministic mock provider for tests.
-- Versioned Spanish and English prompts.
-- Structured Pydantic outputs.
-- Token and request limits.
-- Usage telemetry and organization quotas.
-
-### RAG
-
-- PostgreSQL with pgvector.
-- Asynchronous Celery indexing.
-- Customer and CRM knowledge retrieval.
-- Task and comment indexing.
-- Hybrid vector and text retrieval.
-- Organization-scoped retrieval.
-- Permission-aware citations.
-- Persistent conversations and messages.
-
-### AI Agents
-
-- CRM Copilot.
-- Task Assistant.
-- Approvals Assistant.
-- Pydantic-validated tools.
-- Existing domain-service integration.
-- Bounded tool execution.
-- Human-confirmed action proposals.
-- Idempotent execution and audit events.
-
-### Security
-
-- Organization isolation.
-- Resource-level authorization.
-- Prompt injection defenses.
-- Source citation validation.
-- No model-generated SQL.
-- No autonomous write operations.
-- No autonomous approval decisions.
-
-### Frontend
-
-- React conversational interface.
-- SSE streaming.
-- Cancellation.
-- Source citations.
-- Proposal previews.
-- User feedback.
-- Spanish and English translations.
-- Light, dark and system themes.
-
-### Evaluation and observability
-
-- RAG evaluation datasets.
-- Citation validation tests.
-- Prompt injection tests.
-- Tenant isolation tests.
-- Tool authorization tests.
-- AI usage and latency monitoring.
-
-### Local AI setup
-
-Start PostgreSQL, Redis and Ollama:
-
-```bash
-docker compose up -d postgres redis ollama
-```
-
-Download the chat and embedding models:
-
-```bash
-docker compose exec ollama ollama pull qwen2.5:3b
-docker compose exec ollama ollama pull nomic-embed-text
-```
-
-Apply database migrations:
-
-```bash
-cd backend
-uv run alembic upgrade head
-```
-
-Start the API and dedicated AI worker using the
-existing Celery configuration.
-
-See `docs/ai/` for architecture, security, evaluation,
-operations and known limitations.
-
 
 ## Local development
 
 ### Prerequisites
 
+- Git
 - Python 3.12+
 - `uv`
-- Docker Desktop
-- Node.js LTS and npm
-- Git
+- Node.js 22+ and npm 10+
+- Docker Desktop / Docker Engine with Compose plugin
 
-### 1. Clone the repository
+### 1. Clone and configure
 
 ```bash
 git clone https://github.com/Davidn00/workflow-saas.git
 cd workflow-saas
+cp .env.example .env
 ```
 
-### 2. Configure environment variables
+Edit `.env` and provide local-only values for PostgreSQL, `JWT_SECRET_KEY`, and `EMAIL_TOKEN_ENCRYPTION_KEY`. Never reuse production secrets.
 
-Copy `.env.example` to `.env`. Configure local PostgreSQL and Redis credentials.
-Never commit `.env` or production secrets.
+For deterministic development without local model inference, set:
 
-### 3. Start infrastructure
+```dotenv
+AI_PROVIDER=mock
+```
+
+### 2. Start PostgreSQL and Redis
 
 ```bash
 docker compose up -d postgres redis
 docker compose ps
 ```
 
-### 4. Install backend dependencies
+The PostgreSQL image includes pgvector. Redis is exposed only on the local loopback interface by the development Compose file.
+
+### 3. Install and initialize the backend
 
 ```bash
 cd backend
-uv lock
-uv sync
-```
-
-### 5. Apply database migrations
-
-```bash
+uv sync --locked
 uv run alembic upgrade head
-```
-
-### 6. Seed built-in roles and permissions
-
-Run this after migrations and whenever the permission catalog changes:
-
-```bash
 uv run python -m app.modules.authorization.seed_cli
 ```
 
-The seed operation is idempotent. It creates missing permissions and role
-assignments without replacing existing organization data.
+Run the API:
 
-# Apply database migrations.
-cd backend
-uv run alembic upgrade head
+```bash
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
 
-# Seed RBAC permissions.
-uv run python -m app.modules.authorization.seed_cli
+In separate terminals, run the background workers when needed:
 
-# Start the API.
-uv run uvicorn app.main:app --reload
-
-# Start general workers in another terminal.
+```bash
 uv run celery -A app.workers.celery_app:celery_app worker \
-    --loglevel=INFO \
-    --queues=default,notifications,outbox,reminders
+  --loglevel=INFO \
+  --queues=default,notifications,outbox,reminders,exports
+```
 
-# Start export workers.
+```bash
 uv run celery -A app.workers.celery_app:celery_app worker \
-    --loglevel=INFO \
-    --queues=exports
-
-# Start AI worker.
-uv run celery -A app.workers.celery_app:celery_app worker \
-    --loglevel=INFO \
-    --queues=ai
-
-# Start Celery Beat.
-uv run celery -A app.workers.celery_app:celery_app beat \
-    --loglevel=INFO
-
-The API is available at:
-
-- API root: <http://127.0.0.1:8000/>
-- Swagger UI: <http://127.0.0.1:8000/docs>
-- ReDoc: <http://127.0.0.1:8000/redoc>
-- OpenAPI: <http://127.0.0.1:8000/openapi.json>
-
-
-## Production initialization and deployment
-
-The production Docker Compose configuration includes a dedicated
-`db-init` service responsible for preparing the database before
-the application starts.
-
-This service performs two operations:
-
-1. Applies all pending Alembic migrations.
-2. Initializes the built-in RBAC roles and permissions.
-
-The initialization runs before the API and background workers.
-
-### Deploy or update the application
-
-Pull the production images:
+  --loglevel=INFO \
+  --queues=ai
+```
 
 ```bash
-docker compose \
-  --env-file .env.production \
-  -f docker-compose.production.yml \
-  pull
+uv run celery -A app.workers.celery_app:celery_app beat --loglevel=INFO
 ```
 
-Start the production services:
+### 4. Start the frontend
+
+In a new terminal:
 
 ```bash
-docker compose \
-  --env-file .env.production \
-  -f docker-compose.production.yml \
-  up -d
+cd frontend
+cp .env.example .env.local
+npm ci
+npm run dev
 ```
 
-### Verify database initialization
+Local URLs:
 
-Check the initialization logs:
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/docs |
+| ReDoc | http://localhost:8000/redoc |
+| OpenAPI | http://localhost:8000/openapi.json |
 
-```bash
-docker compose \
-  --env-file .env.production \
-  -f docker-compose.production.yml \
-  logs db-init
-```
+## API conventions
 
-Check the running services:
+- All application routes are versioned under `/api/v1`.
+- Protected routes use bearer authentication.
+- Organization-scoped routes require `X-Organization-ID`.
+- Pagination uses `page` and `page_size` with bounded page sizes.
+- Sorting fields are allowlisted by endpoint.
+- Errors use stable application error codes and localized messages.
 
-```bash
-docker compose \
-  --env-file .env.production \
-  -f docker-compose.production.yml \
-  ps
-```
-
-The `db-init` container should finish successfully
-(exit code 0).
-
-### Manually rerun initialization
-
-If necessary, database initialization can be executed again:
-
-```bash
-docker compose \
-  --env-file .env.production \
-  -f docker-compose.production.yml \
-  run --rm db-init
-```
-
-Both operations are designed to be safe to repeat:
-Alembic applies only pending migrations, and the authorization
-seed creates missing records without deleting organization data.
-
-### Production database safety
-
-Before applying migrations to an existing production database,
-create a database backup.
-
-Never execute database migrations concurrently from multiple
-API instances. The dedicated `db-init` service is responsible
-for this operation.
-
-
-## API documentation
-
-All endpoints are versioned under `/api/v1`.
-
-### CRM endpoints
-
-| Method | Endpoint | Permission |
-|---|---|---|
-| POST | `/customers` | `customer:create` |
-| GET | `/customers` | `customer:read` |
-| GET | `/customers/{customer_id}` | `customer:read` |
-| PATCH | `/customers/{customer_id}` | `customer:update` |
-| DELETE | `/customers/{customer_id}` | `customer:delete` |
-| POST | `/customers/{customer_id}/contacts` | `contact:create` |
-| GET | `/customers/{customer_id}/contacts` | `contact:read` |
-| PATCH | `/contacts/{contact_id}` | `contact:update` |
-| DELETE | `/contacts/{contact_id}` | `contact:delete` |
-| POST | `/customers/{customer_id}/notes` | `customer:note:create` |
-| GET | `/customers/{customer_id}/notes` | `customer:note:read` |
-| PATCH | `/customer-notes/{note_id}` | `customer:note:update` |
-| DELETE | `/customer-notes/{note_id}` | `customer:note:delete` |
-| POST | `/deals` | `deal:create` |
-| GET | `/deals` | `deal:read` |
-| GET | `/deals/{deal_id}` | `deal:read` |
-| PATCH | `/deals/{deal_id}` | `deal:update` |
-| POST | `/deals/{deal_id}/stage` | `deal:update` |
-| GET | `/deals/metrics` | `deal:read` |
-| GET | `/exports/customers.csv` | `customer:export` |
-| GET | `/exports/deals.csv` | `deal:export` |
-
-Organization-scoped endpoints require both a valid bearer token and the
-`X-Organization-ID` header.
-
-### Standard pagination
-
-List responses use:
-
-```json
-{
-  "items": [],
-  "pagination": {
-    "page": 1,
-    "page_size": 20,
-    "total": 0,
-    "total_pages": 0
-  }
-}
-```
-
-`page` starts at 1. `page_size` is limited to 100. Sorting fields are
-allowlisted by each endpoint; arbitrary SQL expressions are never accepted.
+The registered API route groups currently cover health, identity/users, preferences, organizations, CRM, tasks, workflows, approvals, audit, jobs, and exports. Assistant routes are not yet registered.
 
 ## Testing and code quality
 
-From `backend/`:
+Run the backend checks from `backend/`:
 
 ```bash
-uv run pytest -v
-uv run pytest tests/api/test_crm.py -v
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy app
+uv run pytest -q --cov=app --cov-report=term-missing
+uv run pip-audit
 ```
 
-The CRM API tests cover customer rules, pagination, contacts, notes, pipeline
-transitions, metrics, CSV formula neutralization, and cross-organization access.
+The backend suite is organized into API, unit, integration, security, and deterministic AI-evaluation tests. Integration tests use PostgreSQL/pgvector and Redis; start those services before running the full suite.
 
-SQLite-backed API tests provide fast feedback. PostgreSQL integration tests
-remain necessary to verify production-dialect constraints, transaction behavior,
-and migrations.
+Run frontend checks from `frontend/`:
 
-## Security model
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run test
+npm run i18n:check
+npm audit --audit-level=high
+npm run build
+```
 
-- Authentication is required for protected operations.
-- Organization context is validated against an active membership.
-- RBAC permissions are checked server-side.
-- Every CRM query includes the active organization scope.
-- Composite foreign keys protect tenant relationships in the database.
-- User IDs for creators/authors are derived from the authenticated user.
-- Customer archive and note deletion are logical operations.
-- CSV exports require explicit permissions and enforce a maximum row count.
-- CSV cells beginning with spreadsheet formula operators are neutralized.
-- Public demos must use synthetic data.
-- Task creators and assignees must belong to the active organization.
-- Task assignment requires an active membership.
-- Member and manager task operations have different authorization rules.
-- Task transitions are validated by the backend.
-- Completion requires an explicit completion note.
-- Reopening and cancellation require additional permissions.
-- Task updates use optimistic concurrency to prevent lost updates.
-- Comments and history are organization-scoped.
-- History records are created in the same transaction as relevant changes.
-- Workflow definitions are organization-scoped.
-- Published workflow versions cannot be modified or deleted.
-- Approval requests reference immutable workflow versions.
-- Approvers must have active organization memberships.
-- Only the assigned approver can decide the active step.
-- Approval execution is sequential.
-- Duplicate decisions are prevented by application rules
-  and database constraints.
-- Approval requests use optimistic concurrency.
-- Approval decisions and audit events are append-only.
-- Audit metadata is sanitized before persistence.
-- Audit queries always enforce organization isolation.
-- PostgreSQL triggers reject historical record mutations.
+**End-to-end status:** Playwright configuration and spec files in the supplied archive are empty placeholders. E2E tests are not part of the current CI pipeline and must not be reported as passing.
 
-Never commit `.env`, credentials, API keys, certificates, production data, or
-virtual environments.
+## CI/CD and AWS deployment
+
+The repository contains two GitHub Actions workflows:
+
+- [`ci.yml`](.github/workflows/ci.yml): backend and frontend quality gates, database-backed backend tests, dependency audits, Trivy filesystem scan, and build validation.
+- [`deploy.yml`](.github/workflows/deploy.yml): on pushes to `main`, calls CI, builds and pushes backend/frontend images to GHCR using the commit SHA, then deploys to AWS.
+
+### Automated deployment flow
+
+1. A push to `main` or manual `workflow_dispatch` starts `deploy.yml`.
+2. The reusable CI workflow runs backend, frontend, and security jobs.
+3. Only after CI succeeds, Docker images are built and published to GHCR with `${GITHUB_SHA}` tags.
+4. GitHub Actions requests a short-lived AWS role session through OIDC.
+5. AWS Systems Manager sends the deployment command to the EC2 instance; no SSH key or permanent AWS access key is stored in GitHub.
+6. The instance runs `deploy/deploy.sh`, which validates Compose configuration, pulls the new images, creates a PostgreSQL dump, applies migrations and RBAC seed, activates the new containers, checks HTTPS endpoints, and rolls back the application image/configuration if health checks fail.
+
+The production workflow uses the GitHub environment named `production` and serializes deployments so a second deployment cannot interrupt one already in progress.
+
+### GitHub environment variables
+
+Configure these **variables** in the repository's `production` environment:
+
+| Variable | Purpose |
+|---|---|
+| `AWS_ROLE_ARN` | ARN of the IAM role output by Terraform (`github_deploy_role_arn`). |
+| `AWS_REGION` | Region containing the EC2 instance and SSM command target. |
+| `EC2_INSTANCE_ID` | Target EC2 instance ID. |
+
+The workflow uses the automatically provided `GITHUB_TOKEN` to publish images to GHCR. It does not require permanent AWS access-key secrets.
+
+Restrict the `production` environment to `main`. Add required reviewers if manual approval is desired and supported by the repository plan. The IAM trust policy must match the repository's actual GitHub OIDC `sub` format (immutable owner/repository IDs for newer repositories, or the classic owner/repository format).
+
+### Production infrastructure
+
+The deployed configuration is defined under `infra/aws/` and uses:
+
+- Ubuntu 24.04 LTS on a single EC2 instance.
+- `c7i-flex.large` (2 vCPU / 4 GiB RAM) in the configured AWS region.
+- Encrypted 30 GiB gp3 root EBS volume.
+- Security group ingress limited to TCP 80 and 443.
+- Instance profile with `AmazonSSMManagedInstanceCore`; SSH ingress is not opened.
+- Caddy for automatic HTTPS on `workflow-saas.duckdns.org`.
+- Docker Compose services: `postgres`, `redis`, `db-init`, `api`, `worker`, `ai-worker`, `beat`, `frontend`, and `caddy`.
+
+This is a single-instance demo topology, not a highly available production architecture. PostgreSQL and Redis are self-managed on the EC2 host.
+
+### Operational notes
+
+- `db-init` applies Alembic migrations and seeds built-in RBAC roles before API/workers start.
+- `deploy.sh` keeps the previous application image/configuration for rollback and retains up to seven recent database dump files on the host.
+- Application rollback does not automatically reverse database migrations. Use backward-compatible expand/contract migrations and rehearse database restore separately.
+- Docker named volumes and backup files reside on the EC2 host. The Terraform root volume is configured to be deleted on instance termination; do not replace/destroy the instance without a verified external backup.
+- The current topology does not configure managed PostgreSQL, managed Redis, multi-AZ failover, autoscaling, or a CloudWatch alarm/agent stack.
+- The archive's Terraform state snapshot and Terraform configuration show a region inconsistency. Before any future `terraform apply`, refresh and verify the real region, `terraform output region`, the GitHub `AWS_REGION` variable, and the EC2/KMS resource region. Do not use a stale local state snapshot as the authority.
+
+### Cost warning
+
+The EC2 instance is not assumed to be covered by a permanent free tier. On-demand compute alone for `c7i-flex.large` is roughly USD 62/month at the published us-east-1 reference rate for 730 hours, before EBS, public IPv4, outbound transfer, taxes, and any other AWS charges. Actual pricing depends on region and account. Review the AWS Pricing Calculator and Billing before leaving the instance running.
+
+## Security notes
+
+- Do not commit `.env`, `.env.production`, private keys, Terraform state, Terraform plans, or real production data.
+- Use synthetic data in the public demo.
+- Keep PostgreSQL and Redis on the internal Docker network in production.
+- Only Caddy publishes host ports 80 and 443.
+- Use OIDC temporary credentials for GitHub-to-AWS deployment.
+- Keep the EC2 instance manageable through SSM; do not open SSH unless there is a deliberate, time-limited operational reason.
+- Treat the uploaded project archive as sensitive: it contains local environment files and Terraform state artifacts even though these are ignored by Git. Rotate credentials if the archive has been distributed beyond a trusted environment.
 
 ## Documentation
 
-- [`docs/PRODUCT_REQUIREMENTS.md`](docs/PRODUCT_REQUIREMENTS.md)
-- [`docs/USER_STORIES.md`](docs/USER_STORIES.md)
-- [`docs/API_CONVENTIONS.md`](docs/API_CONVENTIONS.md)
-- [`docs/architecture/0001-modular-monolith.md`](docs/architecture/0001-modular-monolith.md)
-- [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
-- [`docs/stage1.md`](docs/stage1.md)
-- [`docs/stage2.md`](docs/stage2.md)
-- [`docs/stage3.md`](docs/stage3.md)
-- [`docs/stage4.md`](docs/stage4.md)
-- [`docs/stage5.md`](docs/stage5.md)
-- [Stage 6 — Asynchronous Processing and Integrations](docs/stage6.md)
-- [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
+- [User stories](docs/USER_STORIES.md)
+- [API conventions](docs/API_CONVENTIONS.md)
+- [Architecture decision — modular monolith](docs/architecture/0001-modular-monolith.md)
+- [AI architecture](docs/ai/AI_ARCHITECTURE.md)
+- [AI security](docs/ai/AI_SECURITY.md)
+- [AI evaluation](docs/ai/AI_EVALUATION.md)
+- [AI operations](docs/ai/AI_OPERATIONS.md)
+- [AI limitations](docs/ai/AI_LIMITATIONS.md)
+- [Threat model](docs/security/THREAT_MODEL.md)
+- [Stages 1–9](docs/)
+- [Stage 8 — current implementation status](docs/stage8.md)
+- [Stage 9 — quality, AWS, CI/CD, and operations](docs/stage9.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Final project specification](WorkFlow_SaaS_Documentacion.docx)
 
-## Roadmap and project status
+## Roadmap and final status
 
-The product roadmap contains nine stages:
-
-1. Foundations and architecture.
-2. Identity, organizations, and security.
-3. CRM and commercial model.
-4. Task management and business rules.
-5. Workflows, approvals, and audit.
-6. Asynchronous processing and integrations.
-7. Frontend.
-8. AI assistants.
-9. Production readiness and portfolio.
-
-| Stage | Status |
-|---|---|
-| 1. Foundations and architecture | Implemented |
-| 2. Identity, organizations, and security | Implemented |
-| 3. CRM and commercial model | Implemented; verification documented |
-| 4. Task management and business rules | Implemented; verification documented |
-| 5. Workflows, approvals, and audit | Implementation added; verification pending |
-| 6–9 | Planned |
+| Stage | Scope | Status |
+|---|---|---|
+| 1 | Foundations and architecture | Implemented |
+| 2 | Identity, organizations, and security | Implemented |
+| 3 | CRM and commercial model | Implemented |
+| 4 | Tasks and business rules | Implemented |
+| 5 | Workflows, approvals, and audit | Implemented |
+| 6 | Asynchronous processing and integrations | Implemented |
+| 7 | Frontend, localization, and themes | Implemented |
+| 8 | AI assistants, RAG, agents, and UI | **Partial — API integration and indexing triggers pending** |
+| 9 | Quality, AWS deployment, CI/CD, and release documentation | Deployed; CI/CD verified; E2E and operational-hardening gaps remain |
 
 ## License
 
-License selection pending.
+No license file is included yet. All rights are reserved unless a license is added to the repository.

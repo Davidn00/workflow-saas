@@ -55,6 +55,7 @@ secrets/
 ~$*
 *.docx
 WorkFlow_SaaS_Documentacion.docx
+WorkFlow_SaaS_Documentacion_V1.0
 
 # Python tooling
 .pyright/
