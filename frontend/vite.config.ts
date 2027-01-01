@@ -1,5 +1,5 @@
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 
 import react from "@vitejs/plugin-react";
@@ -47,6 +47,10 @@ export default defineConfig(({ mode }) => {
 
       globals: true,
 
+      // Las pruebas de e2e/ son de Playwright (npm run e2e), no de Vitest.
+      // Se conservan las exclusiones por defecto y se añade esa carpeta.
+      exclude: [...configDefaults.exclude, "e2e/**"],
+      
       setupFiles: [
         "./src/test/setup.ts",
       ],
